@@ -1,8 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(rl_master)
 
-add_definitions(-DRL_MASTER_ROOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -13,23 +11,36 @@ endif()
 
 option(RL_MASTER_ENABLE_ARCH_TUNING "Enable architecture-aware compile tuning." ON)
 option(RL_MASTER_ENABLE_NATIVE_TUNING "Use -march=native for local machine tuning." OFF)
-option(RL_MASTER_LOW_MEMORY_BUILD "Reduce peak compiler/linker memory usage for constrained machines." OFF)
+option(RL_MASTER_LOW_MEMORY_BUILD "Reduce peak compiler/linker memory usage for constrained edge machines." OFF)
+option(RL_MASTER_ENABLE_PINOCCHIO "Build Pinocchio URDF named-body motion feature support when available." ON)
 option(RL_MASTER_ENABLE_UNITREE_SDK2 "Build optional Unitree SDK2 motor IO backend when SDK2 is available." ON)
 option(RL_MASTER_BUILD_TEST_TOOLS "Build small developer/test executables such as test_kine." ON)
+option(RL_MASTER_ENABLE_CCACHE "Use ccache automatically if installed." ON)
+option(RL_MASTER_ENABLE_PCH "Enable precompiled headers to accelerate incremental/clean builds." OFF)
 set(RL_MASTER_ARM_BASELINE "armv8-a" CACHE STRING "Baseline ARM architecture when native tuning is off.")
+
+if(RL_MASTER_ENABLE_CCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+  find_program(CCACHE_PROGRAM ccache)
+  if(CCACHE_PROGRAM)
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+    message(STATUS "rl_master: using ccache at ${CCACHE_PROGRAM}")
+  endif()
+endif()
 
 add_library(rl_master_low_memory_flags INTERFACE)
 if(RL_MASTER_LOW_MEMORY_BUILD AND (CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang"))
   target_compile_options(rl_master_low_memory_flags INTERFACE
-    $<$<COMPILE_LANGUAGE:CXX>:-O1>
+    $<$<COMPILE_LANGUAGE:CXX>:-O2>
     $<$<COMPILE_LANGUAGE:CXX>:-g0>
     $<$<COMPILE_LANGUAGE:CXX>:-fno-var-tracking>
     $<$<COMPILE_LANGUAGE:CXX>:-fno-var-tracking-assignments>
+    $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:GNU>>:--param=ggc-min-expand=20>
+    $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:GNU>>:--param=ggc-min-heapsize=65536>
   )
   target_link_options(rl_master_low_memory_flags INTERFACE
     $<$<CXX_COMPILER_ID:GNU>:-Wl,--no-keep-memory>
   )
-  message(STATUS "rl_master: low-memory build enabled (-O1 -g0 and linker memory reduction).")
+  message(STATUS "rl_master: low-memory edge build enabled (-O2 -g0, bounded GCC GGC heap, linker --no-keep-memory).")
 endif()
 
 string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" RL_MASTER_SYSTEM_PROCESSOR)
@@ -82,8 +93,10 @@ find_package(nav_msgs REQUIRED)
 find_package(SharedMemory REQUIRED)
 find_package(unitree_hg QUIET)
 find_package(yaml-cpp REQUIRED)
+find_package(Eigen3 REQUIRED NO_MODULE)
 find_package(SymEngine CONFIG QUIET)
 
+# Unitree SDK2 discovery (architecture-aware: x86_64 / aarch64)
 set(UNITREE_SDK2_FOUND FALSE)
 set(UNITREE_SDK2_ROOT "" CACHE PATH "Unitree SDK2 repository root.")
 if(NOT RL_MASTER_ENABLE_UNITREE_SDK2)
@@ -92,17 +105,18 @@ endif()
 if(RL_MASTER_ENABLE_UNITREE_SDK2 AND NOT UNITREE_SDK2_ROOT AND DEFINED ENV{UNITREE_SDK2_ROOT})
   set(UNITREE_SDK2_ROOT "$ENV{UNITREE_SDK2_ROOT}")
 endif()
-if(RL_MASTER_ENABLE_UNITREE_SDK2 AND NOT UNITREE_SDK2_ROOT AND EXISTS "/home/edify/Code/unitree_sdk2")
-  set(UNITREE_SDK2_ROOT "/home/edify/Code/unitree_sdk2")
-endif()
 if(RL_MASTER_ENABLE_UNITREE_SDK2 AND UNITREE_SDK2_ROOT)
+  set(_unitree_sdk2_arch "${RL_MASTER_ARCH_KIND}")
+  if(_unitree_sdk2_arch STREQUAL "generic")
+    set(_unitree_sdk2_arch "${CMAKE_SYSTEM_PROCESSOR}")
+  endif()
   set(UNITREE_SDK2_INCLUDE_DIR "${UNITREE_SDK2_ROOT}/include")
   set(UNITREE_SDK2_THIRDPARTY_INCLUDE_DIR "${UNITREE_SDK2_ROOT}/thirdparty/include")
   set(UNITREE_SDK2_DDSCXX_INCLUDE_DIR "${UNITREE_SDK2_ROOT}/thirdparty/include/ddscxx")
   set(UNITREE_SDK2_DDSC_INCLUDE_DIR "${UNITREE_SDK2_ROOT}/thirdparty/include/ddsc")
-  set(UNITREE_SDK2_LIBRARY "${UNITREE_SDK2_ROOT}/lib/x86_64/libunitree_sdk2.a")
-  set(UNITREE_SDK2_DDSC_LIBRARY "${UNITREE_SDK2_ROOT}/thirdparty/lib/x86_64/libddsc.so")
-  set(UNITREE_SDK2_DDSCXX_LIBRARY "${UNITREE_SDK2_ROOT}/thirdparty/lib/x86_64/libddscxx.so")
+  set(UNITREE_SDK2_LIBRARY "${UNITREE_SDK2_ROOT}/lib/${_unitree_sdk2_arch}/libunitree_sdk2.a")
+  set(UNITREE_SDK2_DDSC_LIBRARY "${UNITREE_SDK2_ROOT}/thirdparty/lib/${_unitree_sdk2_arch}/libddsc.so")
+  set(UNITREE_SDK2_DDSCXX_LIBRARY "${UNITREE_SDK2_ROOT}/thirdparty/lib/${_unitree_sdk2_arch}/libddscxx.so")
   if(EXISTS "${UNITREE_SDK2_INCLUDE_DIR}/unitree/robot/channel/channel_factory.hpp" AND
      EXISTS "${UNITREE_SDK2_LIBRARY}" AND
      EXISTS "${UNITREE_SDK2_DDSC_LIBRARY}" AND
@@ -128,30 +142,40 @@ if(RL_MASTER_ENABLE_UNITREE_SDK2 AND UNITREE_SDK2_ROOT)
       INTERFACE_LINK_LIBRARIES "rl_master_unitree_ddsc;rl_master_unitree_ddscxx;Threads::Threads"
       LINKER_LANGUAGE CXX
     )
-    message(STATUS "rl_master: Unitree SDK2 found at '${UNITREE_SDK2_ROOT}'")
+    message(STATUS "rl_master: Unitree SDK2 (${_unitree_sdk2_arch}) found at '${UNITREE_SDK2_ROOT}'")
   else()
-    message(WARNING "rl_master: UNITREE_SDK2_ROOT='${UNITREE_SDK2_ROOT}' is missing required headers or libraries; SDK2 backend disabled.")
+    message(WARNING "rl_master: UNITREE_SDK2_ROOT='${UNITREE_SDK2_ROOT}' is missing ${_unitree_sdk2_arch} headers or libraries; SDK2 backend disabled.")
   endif()
 endif()
 
-set(_rl_master_ros_prefix_hints "")
-if(DEFINED ENV{ROS_DISTRO} AND NOT "$ENV{ROS_DISTRO}" STREQUAL "")
+# Optional Pinocchio discovery (PRIVATE to pinocchio_motion_features.cpp via PIMPL)
+set(RL_MASTER_PINOCCHIO_FOUND FALSE)
+if(RL_MASTER_ENABLE_PINOCCHIO)
+  set(_rl_master_ros_prefix_hints "")
+  if(DEFINED ENV{ROS_DISTRO} AND NOT "$ENV{ROS_DISTRO}" STREQUAL "")
+    list(APPEND _rl_master_ros_prefix_hints
+      "/opt/ros/$ENV{ROS_DISTRO}"
+      "/opt/ros/$ENV{ROS_DISTRO}/lib/${CMAKE_LIBRARY_ARCHITECTURE}/cmake/pinocchio"
+    )
+  endif()
   list(APPEND _rl_master_ros_prefix_hints
-    "/opt/ros/$ENV{ROS_DISTRO}"
-    "/opt/ros/$ENV{ROS_DISTRO}/lib/${CMAKE_LIBRARY_ARCHITECTURE}/cmake/pinocchio"
+    "/opt/ros/humble"
+    "/opt/ros/humble/lib/${CMAKE_LIBRARY_ARCHITECTURE}/cmake/pinocchio"
+    "/opt/ros/jazzy"
+    "/opt/ros/jazzy/lib/${CMAKE_LIBRARY_ARCHITECTURE}/cmake/pinocchio"
   )
+  list(REMOVE_DUPLICATES _rl_master_ros_prefix_hints)
+  find_package(pinocchio CONFIG QUIET HINTS ${_rl_master_ros_prefix_hints})
+  if(pinocchio_FOUND)
+    set(RL_MASTER_PINOCCHIO_FOUND TRUE)
+    message(STATUS "rl_master: Pinocchio enabled (PRIVATE link via PIMPL).")
+  else()
+    message(WARNING "rl_master: Pinocchio not found; building without URDF named-body motion features.")
+  endif()
+else()
+  message(STATUS "rl_master: Pinocchio disabled by RL_MASTER_ENABLE_PINOCCHIO=OFF (reduces edge compile RAM/time).")
 endif()
-list(APPEND _rl_master_ros_prefix_hints
-  "/opt/ros/humble"
-  "/opt/ros/humble/lib/${CMAKE_LIBRARY_ARCHITECTURE}/cmake/pinocchio"
-  "/opt/ros/foxy"
-  "/opt/ros/foxy/lib/${CMAKE_LIBRARY_ARCHITECTURE}/cmake/pinocchio"
-)
-list(REMOVE_DUPLICATES _rl_master_ros_prefix_hints)
 
-find_package(pinocchio CONFIG REQUIRED
-  HINTS ${_rl_master_ros_prefix_hints}
-)
 find_package(Threads REQUIRED)
 find_library(ZSTD_LIBRARY NAMES zstd REQUIRED)
 find_library(LZ4_LIBRARY NAMES lz4 REQUIRED)
@@ -212,11 +236,6 @@ if(TARGET symengine::symengine)
 elseif(TARGET SymEngine::symengine)
   set(RL_MASTER_SYMENGINE_TARGET SymEngine::symengine)
 endif()
-if(RL_MASTER_SYMENGINE_TARGET)
-  message(STATUS "rl_master: SymEngine target='${RL_MASTER_SYMENGINE_TARGET}'")
-else()
-  message(STATUS "rl_master: SymEngine not found; continuing without it.")
-endif()
 
 set(_rl_master_runtime_rpath_dirs "$ORIGIN")
 if(ONNXRUNTIME_LIBRARY)
@@ -228,9 +247,6 @@ endif()
 if(ONNXRUNTIME_ROOT)
   list(APPEND _rl_master_runtime_rpath_dirs "${ONNXRUNTIME_ROOT}/lib" "${ONNXRUNTIME_ROOT}/lib64")
 endif()
-if(DEFINED ENV{CONDA_ENGINEAI_PREFIX})
-  list(APPEND _rl_master_runtime_rpath_dirs "$ENV{CONDA_ENGINEAI_PREFIX}/lib")
-endif()
 if(DEFINED ENV{ROS_DISTRO} AND NOT "$ENV{ROS_DISTRO}" STREQUAL "")
   list(APPEND _rl_master_runtime_rpath_dirs "/opt/ros/$ENV{ROS_DISTRO}/lib")
   if(CMAKE_LIBRARY_ARCHITECTURE)
@@ -239,14 +255,8 @@ if(DEFINED ENV{ROS_DISTRO} AND NOT "$ENV{ROS_DISTRO}" STREQUAL "")
 endif()
 if(UNITREE_SDK2_FOUND)
   list(APPEND _rl_master_runtime_rpath_dirs
-    "${UNITREE_SDK2_ROOT}/thirdparty/lib/x86_64"
-    "${UNITREE_SDK2_ROOT}/lib/x86_64")
-endif()
-list(APPEND _rl_master_runtime_rpath_dirs "/opt/ros/humble/lib" "/opt/ros/foxy/lib")
-if(CMAKE_LIBRARY_ARCHITECTURE)
-  list(APPEND _rl_master_runtime_rpath_dirs
-    "/opt/ros/humble/lib/${CMAKE_LIBRARY_ARCHITECTURE}"
-    "/opt/ros/foxy/lib/${CMAKE_LIBRARY_ARCHITECTURE}")
+    "${UNITREE_SDK2_ROOT}/thirdparty/lib/${_unitree_sdk2_arch}"
+    "${UNITREE_SDK2_ROOT}/lib/${_unitree_sdk2_arch}")
 endif()
 list(REMOVE_DUPLICATES _rl_master_runtime_rpath_dirs)
 set(RL_MASTER_RPATH "")
@@ -263,6 +273,7 @@ add_library(rl_master_runtime SHARED
   logging/runtime_recorder.cpp
   mode_profile_registry.cpp
   RL_controller.cpp
+  rl_cfg.cpp
   onnx_policy_runner.cpp
   observation_builder.cpp
   policy_runtime.cpp
@@ -278,8 +289,9 @@ target_include_directories(rl_master_runtime PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
-target_compile_definitions(rl_master_runtime PUBLIC
-  RL_MASTER_ROOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+# Dev-tree fallback hint only (PRIVATE to rl_cfg.cpp; runtime prefers env vars and install/share/rl_master)
+target_compile_definitions(rl_master_runtime PRIVATE
+  RL_MASTER_DEV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
 )
 target_include_directories(rl_master_runtime PRIVATE
   ${ONNXRUNTIME_INCLUDE_DIR}
@@ -292,25 +304,44 @@ ament_target_dependencies(rl_master_runtime PUBLIC
   nav_msgs
 )
 target_link_libraries(rl_master_runtime PUBLIC
-  pinocchio::pinocchio
+  yaml-cpp
+  Eigen3::Eigen
 )
+if(RL_MASTER_PINOCCHIO_FOUND)
+  target_compile_definitions(rl_master_runtime PRIVATE RL_MASTER_HAS_PINOCCHIO=1)
+  target_link_libraries(rl_master_runtime PRIVATE pinocchio::pinocchio)
+endif()
 target_link_libraries(rl_master_runtime PRIVATE
   onnxruntime::onnxruntime
   Threads::Threads
-  yaml-cpp
   ${ZSTD_LIBRARY}
   ${LZ4_LIBRARY}
-)
-target_link_libraries(rl_master_runtime PRIVATE
   rl_master_arch_flags
   rl_master_low_memory_flags
 )
 target_compile_features(rl_master_runtime PUBLIC cxx_std_17)
 
+if(RL_MASTER_ENABLE_PCH AND NOT RL_MASTER_LOW_MEMORY_BUILD)
+  target_precompile_headers(rl_master_runtime PRIVATE
+    <algorithm>
+    <array>
+    <chrono>
+    <cmath>
+    <cstdint>
+    <filesystem>
+    <memory>
+    <string>
+    <unordered_map>
+    <vector>
+    <yaml-cpp/yaml.h>
+  )
+endif()
+
 if(RL_MASTER_RPATH)
   set_target_properties(rl_master_runtime PROPERTIES
     BUILD_RPATH "${RL_MASTER_RPATH}"
     INSTALL_RPATH "${RL_MASTER_RPATH}"
+    INSTALL_RPATH_USE_LINK_PATH TRUE
   )
 endif()
 
@@ -322,10 +353,14 @@ add_library(rl_master_jc01_kinematics STATIC
 target_include_directories(rl_master_jc01_kinematics PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
-  /usr/include/eigen3
 )
-target_link_libraries(rl_master_jc01_kinematics PRIVATE rl_master_arch_flags)
-target_link_libraries(rl_master_jc01_kinematics PRIVATE rl_master_low_memory_flags)
+target_link_libraries(rl_master_jc01_kinematics
+  PUBLIC
+    Eigen3::Eigen
+  PRIVATE
+    rl_master_arch_flags
+    rl_master_low_memory_flags
+)
 
 add_library(rl_master_robot_kinematics STATIC
   kinematics/robot_kinematics_adapter.cpp
@@ -333,11 +368,11 @@ add_library(rl_master_robot_kinematics STATIC
 target_include_directories(rl_master_robot_kinematics PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
-  /usr/include/eigen3
 )
 target_link_libraries(rl_master_robot_kinematics
   PUBLIC
     rl_master_jc01_kinematics
+    Eigen3::Eigen
   PRIVATE
     rl_master_arch_flags
     rl_master_low_memory_flags
@@ -349,7 +384,6 @@ if(RL_MASTER_BUILD_TEST_TOOLS)
   )
   target_include_directories(test_kine PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
-    /usr/include/eigen3
   )
   target_link_libraries(test_kine
     rl_master_jc01_kinematics
@@ -370,7 +404,6 @@ add_executable(RL_solver
 target_include_directories(RL_solver PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
-  /usr/include/eigen3
 )
 target_include_directories(RL_solver PRIVATE
   ${ONNXRUNTIME_INCLUDE_DIR}
@@ -396,9 +429,6 @@ if(unitree_hg_FOUND)
   set(_unitree_ros2_common_source_hints "")
   if(DEFINED ENV{UNITREE_ROS2_ROOT} AND NOT "$ENV{UNITREE_ROS2_ROOT}" STREQUAL "")
     list(APPEND _unitree_ros2_root_hints "$ENV{UNITREE_ROS2_ROOT}")
-  endif()
-  if(EXISTS "/home/unitree/unitree_ros2")
-    list(APPEND _unitree_ros2_root_hints "/home/unitree/unitree_ros2")
   endif()
   list(REMOVE_DUPLICATES _unitree_ros2_root_hints)
   foreach(_unitree_root IN LISTS _unitree_ros2_root_hints)
@@ -444,8 +474,7 @@ if(unitree_hg_FOUND)
   else()
     message(WARNING
       "rl_master: unitree_hg found, but common/motor_crc_hg.h was not. "
-      "Unitree G1 DDS motor IO will build without filling the official LowCmd CRC field. "
-      "Set UNITREE_ROS2_ROOT to the official unitree_ros2 checkout to enable CRC.")
+      "Set UNITREE_ROS2_ROOT to enable official LowCmd CRC.")
   endif()
 else()
   message(STATUS "rl_master: unitree_hg not found; Unitree G1 DDS motor IO backend disabled.")
@@ -470,6 +499,7 @@ target_link_libraries(RL_solver
   Threads::Threads
   SharedMemory::SharedMemory
   yaml-cpp
+  Eigen3::Eigen
   rl_master_robot_kinematics
   rl_master_arch_flags
   rl_master_low_memory_flags
@@ -490,7 +520,22 @@ if(RL_MASTER_RPATH)
   set_target_properties(RL_solver PROPERTIES
     BUILD_RPATH "${RL_MASTER_RPATH}"
     INSTALL_RPATH "${RL_MASTER_RPATH}"
+    INSTALL_RPATH_USE_LINK_PATH TRUE
   )
+endif()
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest QUIET)
+  if(ament_cmake_gtest_FOUND)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/test_p0_safety_and_config.cpp")
+      ament_add_gtest(test_p0_safety_and_config
+        test/test_p0_safety_and_config.cpp
+      )
+      target_link_libraries(test_p0_safety_and_config
+        rl_master_runtime
+      )
+    endif()
+  endif()
 endif()
 
 install(TARGETS
@@ -535,7 +580,7 @@ install(EXPORT export_rl_master
 )
 
 ament_export_include_directories(include)
-ament_export_dependencies(rclcpp std_msgs sensor_msgs geometry_msgs nav_msgs SharedMemory pinocchio)
+ament_export_dependencies(rclcpp std_msgs sensor_msgs geometry_msgs nav_msgs SharedMemory yaml-cpp Eigen3)
 ament_export_targets(export_rl_master HAS_LIBRARY_TARGET)
 
 ament_package()

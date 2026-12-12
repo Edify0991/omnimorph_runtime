@@ -52,10 +52,11 @@ else
 fi
 
 # Prefer system/ROS runtime libraries ahead of conda-provided copies.
-system_lib_dirs=(
-  "/usr/lib/x86_64-linux-gnu"
-  "/lib/x86_64-linux-gnu"
-)
+arch_triplet="$(uname -m)-linux-gnu"
+system_lib_dirs=()
+for _dir in "/usr/lib/${arch_triplet}" "/lib/${arch_triplet}"; do
+  [[ -d "${_dir}" ]] && system_lib_dirs+=("${_dir}")
+done
 if [[ -n "${ROS_DISTRO:-}" ]]; then
   system_lib_dirs+=("/opt/ros/${ROS_DISTRO}/lib")
 fi

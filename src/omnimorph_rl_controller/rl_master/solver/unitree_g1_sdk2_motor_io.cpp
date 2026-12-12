@@ -23,6 +23,7 @@
 #include "rl_master/kinematics/joint_data.h"
 #include "rl_master/rl_cfg.h"
 #include "rl_master/rl_protocol.h"
+#include "rl_master/runtime/safety_utils.h"
 #include "rl_master/runtime/realtime_utils.h"
 #include "rl_master/solver/unitree_sdk2_support.h"
 
@@ -251,31 +252,40 @@ private:
             const bool lower_body = i < 15;
             const bool pd_loop = usesUnitreePdLoop(slot.run_mode);
 
+            const float raw_q = pd_loop ? slot.io.target.target_pos : 0.0f;
+            const float raw_dq = pd_loop ? slot.io.target.target_speed : 0.0f;
+            const float raw_tau = slot.io.target.target_torque;
+            const float def_kp = lower_body ? cfg.default_lower_kp : cfg.default_upper_kp;
+            const float def_kd = lower_body ? cfg.default_lower_kd : cfg.default_upper_kd;
+            const float raw_kp = pd_loop
+                ? rl_master::runtime::resolveUnitreePdGain(commanded_kp[i], commanded_kd[i], true, def_kp)
+                : 0.0f;
+            const float raw_kd = pd_loop
+                ? rl_master::runtime::resolveUnitreePdGain(commanded_kp[i], commanded_kd[i], false, def_kd)
+                : 0.0f;
+            const bool all_finite =
+                std::isfinite(raw_q) && std::isfinite(raw_dq) && std::isfinite(raw_tau) &&
+                std::isfinite(raw_kp) && std::isfinite(raw_kd);
             motor_cmd.mode(active_mode ? kUnitreeMotorEnable : kUnitreeMotorDisable);
-            motor_cmd.q(sanitizeFiniteScalar(
-                "q",
-                i,
-                pd_loop ? slot.io.target.target_pos : 0.0f));
-            motor_cmd.dq(sanitizeFiniteScalar(
-                "dq",
-                i,
-                pd_loop ? slot.io.target.target_speed : 0.0f));
-            motor_cmd.tau(sanitizeFiniteScalar(
-                "tau",
-                i,
-                slot.io.target.target_torque));
-            motor_cmd.kp(sanitizeFiniteScalar(
-                "kp",
-                i,
-                pd_loop
-                    ? fallbackGain(commanded_kp[i], lower_body ? cfg.default_lower_kp : cfg.default_upper_kp)
-                    : 0.0f));
-            motor_cmd.kd(sanitizeFiniteScalar(
-                "kd",
-                i,
-                pd_loop
-                    ? fallbackGain(commanded_kd[i], lower_body ? cfg.default_lower_kd : cfg.default_upper_kd)
-                    : 0.0f));
+            if (!all_finite)
+            {
+                maybeWarn(rl_master::monotonicTimeSec(),
+                          "non-finite motor command at index " + std::to_string(i) +
+                          "; forcing passive damping (kp=0, tau=0)");
+                motor_cmd.q(0.0f);
+                motor_cmd.dq(0.0f);
+                motor_cmd.tau(0.0f);
+                motor_cmd.kp(0.0f);
+                motor_cmd.kd(std::isfinite(def_kd) ? std::max(0.0f, def_kd) : 1.0f);
+            }
+            else
+            {
+                motor_cmd.q(raw_q);
+                motor_cmd.dq(raw_dq);
+                motor_cmd.tau(raw_tau);
+                motor_cmd.kp(raw_kp);
+                motor_cmd.kd(raw_kd);
+            }
             motor_cmd.reserve(0U);
         }
 

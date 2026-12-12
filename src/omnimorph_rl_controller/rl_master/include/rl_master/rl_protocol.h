@@ -9,12 +9,18 @@ namespace rl_master
 // Protocol versions.
 constexpr int kProtocolVersionDynamicJointsV2 = 2;
 
+constexpr float kOpenRlEstop = -10.0f;
 constexpr float kOpenRlDisabled = 0.0f;
 constexpr float kOpenRlPolicyEnabled = 10.0f;
 constexpr float kOpenRlCommandStream = 20.0f;
 constexpr float kOpenRlTestCspStream = 30.0f;
 constexpr float kOpenRlTestCstStream = 40.0f;
 constexpr float kOpenRlTestR1Stream = 50.0f;
+
+inline bool isOpenRlEstop(float open_rl_value)
+{
+    return open_rl_value <= (kOpenRlEstop + 0.5f);
+}
 
 inline bool isOpenRlPolicyEnabled(float open_rl_value)
 {

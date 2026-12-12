@@ -22,6 +22,7 @@ https://blog.csdn.net/m0_57254760/article/details/138304321
 #include <yaml-cpp/yaml.h>
 
 #include "rl_master/pinocchio_motion_features.h"
+#include "rl_master/runtime/safety_utils.h"
 #include "rl_master/rl_protocol.h"
 
 namespace
@@ -1239,7 +1240,7 @@ bool RL_controller::isJingchu01B3EstimatedMode() const
 
 std::string RL_controller::jingchu01MassComEstimatePath() const
 {
-    return (std::filesystem::path(RL_MASTER_ROOT_DIR) /
+    return (resolveDefaultRlMasterRootDir() /
             "config" /
             "runtime" /
             "jingchu01_mass_com_estimate.yaml")
@@ -3505,7 +3506,7 @@ rl_master::RobotCommandData RL_controller::step(
     {
         sanitized_mode_command = rl_master::kCtrlWordSetModeBase + active_mode_id_;
     }
-    const auto deploy_output = deploy_state_machine_.update(
+    auto deploy_output = deploy_state_machine_.update(
         sanitized_mode_command,
         now_s,
         robot->joint_q,
@@ -3682,7 +3683,9 @@ rl_master::RobotCommandData RL_controller::step(
     {
         robot->joint_target_q = robot->joint_q;
         robot->joint_target_tau.assign(robot->joint_q.size(), 0.0f);
-        robot->open_rl = rl_master::kOpenRlDisabled;
+        robot->open_rl = (deploy_output.state == rl_master::DeployLifecycleState::kEstop)
+                             ? rl_master::kOpenRlEstop
+                             : rl_master::kOpenRlDisabled;
         prefetched_policy_extra_outputs_.clear();
         latest_policy_extra_outputs_.clear();
     }
@@ -3694,6 +3697,51 @@ rl_master::RobotCommandData RL_controller::step(
     out_cmd.joint_target_q = robot->joint_target_q;
     out_cmd.joint_target_dq.assign(robot->joint_target_q.size(), 0.0f);
     out_cmd.joint_target_tau = robot->joint_target_tau;
+
+    const auto &safety_cfg = activePolicyCfg().safety;
+    if (deploy_output.enable_policy)
+    {
+        if (safety_cfg.enable_tilt_cutoff && safety_cfg.max_tilt_rad > 0.0f)
+        {
+            const float tilt_rad = rl_master::runtime::computeTiltAngleRadFromQuatXyzw(robot->base_quat);
+            if (tilt_rad > safety_cfg.max_tilt_rad)
+            {
+                estop();
+                queueRuntimeWarningEvent(
+                    "safety_tilt_cutoff",
+                    "Base tilt exceeded max_tilt_rad (" + std::to_string(tilt_rad) +
+                        " > " + std::to_string(safety_cfg.max_tilt_rad) + "), latching E-Stop.",
+                    {});
+                robot->joint_target_q = robot->joint_q;
+                robot->joint_target_tau.assign(robot->joint_q.size(), 0.0f);
+                robot->open_rl = rl_master::kOpenRlEstop;
+                out_cmd.open_rl = rl_master::kOpenRlEstop;
+                out_cmd.joint_target_q = robot->joint_q;
+                out_cmd.joint_target_dq.assign(robot->joint_q.size(), 0.0f);
+                out_cmd.joint_target_tau.assign(robot->joint_q.size(), 0.0f);
+                deploy_output.state = rl_master::DeployLifecycleState::kEstop;
+                deploy_output.enable_policy = false;
+            }
+        }
+        if (deploy_output.enable_policy && safety_cfg.estop_on_nan_command &&
+            rl_master::runtime::hasNonFiniteCommand(out_cmd))
+        {
+            estop();
+            queueRuntimeWarningEvent(
+                "safety_nan_command",
+                "Non-finite (NaN/Inf) policy command detected, latching E-Stop.",
+                {});
+            robot->joint_target_q = robot->joint_q;
+            robot->joint_target_tau.assign(robot->joint_q.size(), 0.0f);
+            robot->open_rl = rl_master::kOpenRlEstop;
+            out_cmd.open_rl = rl_master::kOpenRlEstop;
+            out_cmd.joint_target_q = robot->joint_q;
+            out_cmd.joint_target_dq.assign(robot->joint_q.size(), 0.0f);
+            out_cmd.joint_target_tau.assign(robot->joint_q.size(), 0.0f);
+            deploy_output.state = rl_master::DeployLifecycleState::kEstop;
+            deploy_output.enable_policy = false;
+        }
+    }
 
     latest_log_snapshot_.valid = true;
     latest_log_snapshot_.frame_index = log_frame_index_++;

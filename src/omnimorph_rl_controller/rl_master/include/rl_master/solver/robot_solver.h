@@ -64,6 +64,7 @@ private:
         double monotonic_time_sec);
 
     void holdCurrentPose();
+    void applySafeFallbackMode(const char *reason);
     void applyControlGainsFromCfg();
     void cacheInstalledZeroPoseFromCfg();
     void cacheInstalledJointRunModesFromCfg();
@@ -99,6 +100,8 @@ private:
     std::vector<float> motor_cmd_mode_;
     std::vector<float> hold_target_q_;
     bool hold_target_latched_ = false;
+    bool estop_fallback_logged_ = false;
+    uint64_t deadline_skip_count_ = 0;
 
     int open_rl_ = 0;
     int last_open_rl_ = 0;

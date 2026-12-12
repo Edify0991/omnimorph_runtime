@@ -67,3 +67,16 @@ command.md
 .codex
 
 src/omnimorph_sim2sim/mujoco_sim2sim/videos
+
+# Large binary checkpoints, recordings, and media (track via MANIFEST.yaml instead)
+*.onnx
+*.pt
+*.pth
+*.engine
+*.plan
+*.mp4
+*.avi
+*.mkv
+artifacts/sim2sim_showcase_*/
+src/omnimorph_rl_controller/rl_master/policies/*.onnx
+!src/omnimorph_rl_controller/rl_master/policies/MANIFEST.yaml

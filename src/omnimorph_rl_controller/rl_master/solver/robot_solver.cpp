@@ -1,4 +1,5 @@
 #include "rl_master/solver/robot_solver.h"
+#include "rl_master/runtime/safety_utils.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -1631,6 +1632,45 @@ void RobotSolver::holdCurrentPose()
     sendMotorCmd();
 }
 
+void RobotSolver::applySafeFallbackMode(const char *reason)
+{
+    const auto &safety = sim2real_cfg_.safety;
+    if (!estop_fallback_logged_)
+    {
+        std::cerr << "[RL_solver][SAFETY] Entering safe fallback mode='" << safety.estop_mode
+                  << "' reason='" << (reason ? reason : "unspecified") << "'" << std::endl;
+        estop_fallback_logged_ = true;
+    }
+
+    const size_t installed_count = installedJointCount();
+    if (safety.estop_mode == "hold_pose")
+    {
+        holdCurrentPose();
+        return;
+    }
+
+    const bool disable_motors = (safety.estop_mode == "disable");
+    for (size_t i = 0; i < installed_count; ++i)
+    {
+        float damping_kd = std::max(0.0f, safety.estop_damping_kd);
+        if (i < installed_joint_names_.size())
+        {
+            const auto it = safety.named_estop_damping_kds.find(installed_joint_names_[i]);
+            if (it != safety.named_estop_damping_kds.end() && std::isfinite(it->second))
+            {
+                damping_kd = std::max(0.0f, it->second);
+            }
+        }
+        joint_cmd_[i].q = joint_state_[i].q;
+        joint_cmd_[i].dq = 0.0f;
+        joint_cmd_[i].tau = 0.0f;
+        joint_cmd_[i].kp = 0.0f;
+        joint_cmd_[i].kd = disable_motors ? 0.0f : damping_kd;
+        joint_cmd_[i].mode = disable_motors ? static_cast<MotorRunMode>(0) : RUN_MODE_R1;
+    }
+    sendMotorCmd();
+}
+
 void RobotSolver::run()
 {
     initRuntimeRecorder();
@@ -1728,53 +1768,72 @@ void RobotSolver::run()
             }
             emitDerivedRuntimeEvents(controller_snapshot);
             updateModeControlPreprocessState(controller_snapshot);
-            applyRuntimeCommand(runtime_command, latest_cmd_fresh_);
-
-            const auto last_mode = rl_master::resolveCommandRuntimeMode(true, static_cast<float>(last_open_rl_));
-            const auto current_mode = rl_master::resolveCommandRuntimeMode(true, static_cast<float>(open_rl_));
-            const bool last_policy_mode_active = (last_mode.mode == rl_master::CommandRuntimeMode::kPolicy);
-            const bool current_policy_mode_active = (current_mode.mode == rl_master::CommandRuntimeMode::kPolicy);
-            const bool current_any_active_mode = current_mode.open_rl_active;
-
-            if (current_policy_mode_active && !last_policy_mode_active)
+            if (sim2real_cfg_.safety.estop_on_nan_command &&
+                rl_master::runtime::hasNonFiniteCommand(runtime_command))
             {
-                start_time_ = std::chrono::high_resolution_clock::now();
-            }
-
-            if (current_any_active_mode)
-            {
-                hold_target_latched_ = false;
+                controller_runtime_.estop();
+                runtime_command.open_rl = rl_master::kOpenRlEstop;
+                applySafeFallbackMode("non-finite runtime command");
                 dds_bridge_.mirrorRobotState(io_state);
-                sendMotorCmd();
-                logLoopData(controller_snapshot);
             }
             else
             {
-                if (!hold_target_latched_)
+                applyRuntimeCommand(runtime_command, latest_cmd_fresh_);
+
+                const auto last_mode = rl_master::resolveCommandRuntimeMode(true, static_cast<float>(last_open_rl_));
+                const auto current_mode = rl_master::resolveCommandRuntimeMode(true, static_cast<float>(open_rl_));
+                const bool last_policy_mode_active = (last_mode.mode == rl_master::CommandRuntimeMode::kPolicy);
+                const bool current_policy_mode_active = (current_mode.mode == rl_master::CommandRuntimeMode::kPolicy);
+                const bool current_any_active_mode = current_mode.open_rl_active;
+
+                if (current_policy_mode_active && !last_policy_mode_active)
                 {
-                    std::cout << "[RL_solver] hold mode active" << std::endl;
+                    start_time_ = std::chrono::high_resolution_clock::now();
+                }
+
+                if (current_mode.mode == rl_master::CommandRuntimeMode::kEstop)
+                {
+                    hold_target_latched_ = false;
+                    applySafeFallbackMode("controller E-Stop active");
+                    dds_bridge_.mirrorRobotState(io_state);
+                }
+                else if (current_any_active_mode)
+                {
+                    hold_target_latched_ = false;
+                    estop_fallback_logged_ = false;
+                    dds_bridge_.mirrorRobotState(io_state);
+                    sendMotorCmd();
+                    logLoopData(controller_snapshot);
+                }
+                else
+                {
+                    estop_fallback_logged_ = false;
+                    if (!hold_target_latched_)
+                    {
+                        std::cout << "[RL_solver] hold mode active" << std::endl;
+                        const size_t installed_count = installedJointCount();
+                        for (size_t i = 0; i < installed_count; ++i)
+                        {
+                            hold_target_q_[i] = joint_state_[i].q;
+                        }
+                        hold_target_latched_ = true;
+                    }
+
                     const size_t installed_count = installedJointCount();
                     for (size_t i = 0; i < installed_count; ++i)
                     {
-                        hold_target_q_[i] = joint_state_[i].q;
+                        joint_cmd_[i].q = hold_target_q_[i];
+                        joint_cmd_[i].dq = 0.0;
+                        joint_cmd_[i].tau = 0.0;
+                        joint_cmd_[i].mode = RUN_MODE_CSP;
+                        joint_cmd_[i].kp =
+                            i < installed_joint_zeroing_kps_.size() ? installed_joint_zeroing_kps_[i] : 0.0f;
+                        joint_cmd_[i].kd =
+                            i < installed_joint_zeroing_kds_.size() ? installed_joint_zeroing_kds_[i] : 0.0f;
                     }
-                    hold_target_latched_ = true;
+                    sendMotorCmd();
+                    dds_bridge_.mirrorRobotState(io_state);
                 }
-
-                const size_t installed_count = installedJointCount();
-                for (size_t i = 0; i < installed_count; ++i)
-                {
-                    joint_cmd_[i].q = hold_target_q_[i];
-                    joint_cmd_[i].dq = 0.0;
-                    joint_cmd_[i].tau = 0.0;
-                    joint_cmd_[i].mode = RUN_MODE_CSP;
-                    joint_cmd_[i].kp =
-                        i < installed_joint_zeroing_kps_.size() ? installed_joint_zeroing_kps_[i] : 0.0f;
-                    joint_cmd_[i].kd =
-                        i < installed_joint_zeroing_kds_.size() ? installed_joint_zeroing_kds_[i] : 0.0f;
-                }
-                sendMotorCmd();
-                dds_bridge_.mirrorRobotState(io_state);
             }
 
             if (hold_settle_ticks_remaining_ > 0)
@@ -1790,16 +1849,18 @@ void RobotSolver::run()
                 if ((loop_end - last_overrun_warn_time) > std::chrono::seconds(1))
                 {
                     std::cerr << "[RL_solver] loop overrun: " << loop_elapsed_us
-                              << " us, total overruns: " << loop_overrun_count_ << std::endl;
+                              << " us, total overruns: " << loop_overrun_count_
+                              << ", skipped deadlines: " << deadline_skip_count_ << std::endl;
                     last_overrun_warn_time = loop_end;
                 }
             }
 
-            next.tv_nsec += control_period_ns;
-            if (next.tv_nsec >= 1'000'000'000)
+            struct timespec now_ts{};
+            clock_gettime(CLOCK_MONOTONIC, &now_ts);
+            const int skipped = rl_master::runtime::advancePeriodicDeadlineNs(&next, now_ts, control_period_ns);
+            if (skipped > 0)
             {
-                next.tv_nsec -= 1'000'000'000;
-                next.tv_sec++;
+                deadline_skip_count_ += static_cast<uint64_t>(skipped);
             }
 
             const int ret = clock_nanosleep(
@@ -1813,13 +1874,14 @@ void RobotSolver::run()
             }
         }
     }
-    catch (const std::exception &)
+    catch (const std::exception &e)
     {
-        std::cerr << "program is stopped, perform motor return to zero operation..." << std::endl;
-        holdCurrentPose();
+        std::cerr << "[RL_solver][FATAL] Unhandled exception in control loop: " << e.what()
+                  << " -> entering safe fallback." << std::endl;
+        applySafeFallbackMode("unhandled exception");
     }
 
-    holdCurrentPose();
+    applySafeFallbackMode("solver shutdown");
     runtime_recorder_.flush();
     runtime_recorder_.close();
 }

@@ -27,8 +27,7 @@ It is already being used for:
 - `Unitree G1` humanoid policies
 - MuJoCo `sim2sim` validation
 - real-robot `sim2real` execution
-- RL / AMP / BeyondMimic / OpenTrack / GMT style policies
-- RL / AMP / BeyondMimic / OpenTrack / GMT / SONIC style policies
+- RL / AMP / BeyondMimic / OpenTrack / GMT / SONIC / Instinct Parkour style policies
 - future diffusion or flow-matching style generative policies
 
 ## Required Environment Variables
@@ -89,24 +88,55 @@ Startup scripts run the same scan in warning mode by default. Set
 `OMNIMORPH_ROS_DOMAIN_SCAN=off` only after manually verifying the domain is
 expected to be shared.
 
-## Low-Memory Remote Build
+## Edge-Safe Build & Non-Sudo Setup
 
-On small embedded machines or SSH sessions that disconnect during compilation,
-use the low-memory build helper. It limits parallelism, reduces compiler debug
-metadata, uses lower optimization during compilation, and skips optional
-developer targets by default.
+### 1. Edge / Low-Memory Compilation (Jetson / ARM64 / Small Hosts)
+
+Use `./script/build_edge.sh` to bound both RAM and CPU load while keeping `-O2`
+runtime performance. By default it builds only the core runtime packages
+(`SharedMemory`, `rl_master`), disables optional Pinocchio/Unitree SDK2/Sim2Sim
+targets, runs under `nice -n 15` / `ionice -c 3`, auto-enables `ccache`, and
+caps compiler concurrency from available RAM:
 
 ```bash
-tmux new -s omnimorph-build
-./script/build_low_memory.sh rl_master mujoco_sim2sim
+# Edge robot runtime only (lowest RAM/CPU footprint)
+./script/build_edge.sh --edge-only
+
+# Optionally enforce hard systemd CPU & RAM caps on constrained boards
+./script/build_edge.sh --edge-only --jobs 1 --cpu-quota 60% --mem-max 3G
+
+# Full workstation build (with Pinocchio, Sim2Sim, and unit tests)
+./script/build_edge.sh --full --with-pinocchio --with-tests --jobs 4
 ```
 
-By default this also disables the optional Unitree SDK2 backend and `test_kine`
-tool to reduce compile/link pressure. Re-enable them only when needed:
+`./script/build_low_memory.sh` remains supported as a `--jobs 1` wrapper over `build_edge.sh`.
+
+### 2. One-Time Non-Sudo Real-Time Permissions
+
+Instead of running every runtime terminal with `sudo -E`, configure Linux RT
+scheduling limits (`SCHED_FIFO`, `mlockall`) and device udev rules once:
 
 ```bash
-OMNIMORPH_LOW_MEMORY_DISABLE_UNITREE_SDK2=0 ./script/build_low_memory.sh rl_master
-OMNIMORPH_LOW_MEMORY_BUILD_TEST_TOOLS=1 ./script/build_low_memory.sh rl_master
+sudo ./script/setup_rt_permissions.sh "$USER"
+# Log out and log back in, then verify: ulimit -r -l
+```
+
+### 3. Policy Assets (Manifest-Managed)
+
+Large `.onnx` checkpoints are tracked by SHA256 in
+`src/omnimorph_rl_controller/rl_master/policies/MANIFEST.yaml` rather than committed
+directly to Git. Inspect or fetch checkpoints from a mirror/local directory:
+
+```bash
+python3 script/fetch_assets.py --list
+python3 script/fetch_assets.py --mirror /path/to/checkpoint_mirror --only gmt_g1_general_tracker.onnx
+```
+
+### 4. Reproducible Docker Environment
+
+```bash
+docker compose -f docker/docker-compose.yml build
+docker compose -f docker/docker-compose.yml run --rm omnimorph-runtime
 ```
 
 ## Terminal Workflow
@@ -245,7 +275,7 @@ You can convert an official SONIC motion directory or pickle with:
 
 ```bash
 python3 src/omnimorph_rl_controller/rl_master/tools/convert_sonic_motion_to_npz.py \
-  --input /home/edify/Code/GR00T-WholeBodyControl/gear_sonic_deploy/reference/example/macarena_001__A545 \
+  --input /path/to/GR00T-WholeBodyControl/gear_sonic_deploy/reference/example/macarena_001__A545 \
   --output src/omnimorph_rl_controller/rl_master/data/reference_motion/sonic/macarena_runtime.npz
 ```
 

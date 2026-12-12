@@ -1,0 +1,177 @@
+# OmniMorph Runtime Policy Asset Manifest
+# Binary ONNX checkpoints are excluded from Git to keep repository clones fast and lightweight.
+# Fetch required checkpoints via: python3 script/fetch_assets.py --mirror <url-or-local-dir>
+schema_version: 1
+base_url: ""  # Override with --mirror or OMNIMORPH_ASSETS_MIRROR (HTTP/HTTPS URL or local directory)
+policies:
+  - file: 2026-03-29_beyondmimic_jc01_leg12_strict_walk2.onnx
+    size_bytes: 10909186
+    sha256: 6804a4151c9b1608da06262f1f7f89de8b9da3e959b2a1778557ad142f447612
+  - file: 2026-03-29_beyondmimic_jc01_leg12_strict_walk3.onnx
+    size_bytes: 10909186
+    sha256: 6804a4151c9b1608da06262f1f7f89de8b9da3e959b2a1778557ad142f447612
+  - file: 2026-04-09_15-00-05v2.onnx
+    size_bytes: 2109894
+    sha256: 60cbe359d1e58fc9389e1e93ea34c38fc9004ccbb9be25ea3d5a27b01f759a0e
+  - file: 2026-04-10_15-45-32v1.onnx
+    size_bytes: 2109894
+    sha256: b7add91d46f52ecedef0c2d3312266a683b4b56fabc366ab36ab862aade41e7c
+  - file: Jingchu01-AMP-Flat_model_18500.onnx
+    size_bytes: 1453843
+    sha256: 4d46c66499da50aec47682c6834791bf68969fd372ba89df04cb6ce2056dd5c7
+  - file: Jingchu01-AMP-Flat_model_5200.onnx
+    size_bytes: 1453843
+    sha256: 56cbcfe2ad35468dee72896022ca0a3f2b980d0f662c8834282cdf1d7900652f
+  - file: NoPace.onnx
+    size_bytes: 1127192
+    sha256: 22f4f3f80eed35e8c8b0b509d0a47cf8a24adb3bf5624c501a4650232ee84106
+  - file: Pace.onnx
+    size_bytes: 1127192
+    sha256: 98e316b3f48510e79a3af043d4803d534bcfb1367fc39b9aff6e9783f1c7758d
+  - file: beyondmimic_dance.onnx
+    size_bytes: 2413018
+    sha256: 1c41bee687452d5e2f52ace6f60ebb773c430271e9b697f042b97a5be8b09a92
+  - file: beyondmimic_g1_kick11_wo_state_estimation.onnx
+    size_bytes: 1236733
+    sha256: e5530316869bd9b360b9c12ab081d2f3bad11c8e96007670d8ee272b2ab687bf
+  - file: beyondmimic_jc01_dance2_wo_state_estimation.onnx
+    size_bytes: 1498319
+    sha256: 50c0bd1b843cc54762c1281e55de95876a95a9b7d967d81d519b3c03c7de9125
+  - file: beyondmimic_jc01_dance_amass_5_4_wo_state_estimation.onnx
+    size_bytes: 1224143
+    sha256: 15d7c605e42288e03921dcd27e32bdbef01cce60c855096fdc3c71a5e89c0e99
+  - file: beyondmimic_jc01_dance_wo_state_estimation.onnx
+    size_bytes: 1763168
+    sha256: e48ecc8010176a3585eed8fafc658442d0ec042b60732c63186b92e22a38914b
+  - file: beyondmimic_jc01_taichi_13500_wo_state_estimation.onnx
+    size_bytes: 8046177
+    sha256: 4f2aa4bc185b3e5721513b9c22560476a0faf7c1424ac90d458732fb4c8943ad
+  - file: beyondmimic_jc01_taichi_modify_wo_state_estimation.onnx
+    size_bytes: 7083354
+    sha256: 2a20ee0ea2a0a75e8c5304e319a8ca9056bccfff47eafda7fee30e0e80711644
+  - file: beyondmimic_jc01_taichi_wo_state_estimation.onnx
+    size_bytes: 8046177
+    sha256: bb1a9f914827f7765a3add9771bca467800095ff27dee7f2ecd5d561ed3e34e6
+  - file: beyondmimic_jc01_taichi_wo_state_estimation_short.onnx
+    size_bytes: 5994266
+    sha256: 2c9786a29f22acb2bca7d54ff59ceeb8fe2ed45528c3048d178be6fd8d9e3aac
+  - file: beyondmimic_jc01_taichi_wo_state_estimation_short_refine.onnx
+    size_bytes: 5973322
+    sha256: 4925add2b9a4993fcd6c69dcaa5beb9867a0b4779a52adb0c806562e29e7dc6e
+  - file: beyondmimic_jc01_taichi_wo_state_estimation_short_refine_11000.onnx
+    size_bytes: 5973322
+    sha256: 706dd43762191eb4614fd8260607ff26b59776c8ec715c54902b1c6661aca8b7
+  - file: beyondmimic_jc01_taichi_wo_state_estimation_short_refine_9900.onnx
+    size_bytes: 6039962
+    sha256: f441171f02146d9dd66395e2fb6336320f566001d8b947a3dc77325940dc6f8d
+  - file: beyondmimic_jc01_taichi_wo_state_estimation_short_refineend_13000.onnx
+    size_bytes: 5992362
+    sha256: d13ac59e0409c99185a8b4d6f9cb01e03c11c4b9873eb416411b4e3465a2dd39
+  - file: beyondmimic_jc01_taichi_wo_state_history4_estimation.onnx
+    size_bytes: 12174852
+    sha256: 0baa51223306699522cd9b015845cfecaa5e0729299aa8c5d3acf6eaa38f60a4
+  - file: beyondmimic_jc01_taichi_wo_state_history4_estimation1.onnx
+    size_bytes: 12174852
+    sha256: 20ad3b94deba844caaa3b36c4ff2d1c77c86b84b3c25ff149a0d9ed4093b4c47
+  - file: beyondmimic_jingchu01_taichi1.onnx
+    size_bytes: 7083354
+    sha256: 084a36866833f60cb7c69bbcd726dd7228fe9a8520b256cda8f26bec76f60bd2
+  - file: beyondmimic_jingchu01_taichi2.onnx
+    size_bytes: 7083354
+    sha256: 09c3e72c84dcbccdc407aaab0cf0faa69f81e95269f22d5d3a0e3d805a507504
+  - file: beyondmimic_walk1.onnx
+    size_bytes: 23624840
+    sha256: 98a1de66473182f006317c4d026e261f0759636479497b208728e6fa8de8ae09
+  - file: g1_beyondmimic_walk1_1.onnx
+    size_bytes: 13539268
+    sha256: 9b24ce6db1e4d6ae8b66dfb7cfe27a87ce0227caab1d4f56676788619f30d9e6
+  - file: g1_lafan1_run_1_2.onnx
+    size_bytes: 12411256
+    sha256: 16a6a1460de9506c1f1e09e199b0083391d954ae597b663d29bdbbcdf4760587
+  - file: gmt_g1_general_tracker.onnx
+    size_bytes: 8237826
+    sha256: fd0a7be701597a5dd9eb22fb773a9396103242c9efdf8007215f4b2b609ac7dd
+  - file: jc01_beyondmimic_walk1_fullbody.onnx
+    size_bytes: 23624840
+    sha256: 98a1de66473182f006317c4d026e261f0759636479497b208728e6fa8de8ae09
+  - file: jc1_walk1_subject1.onnx
+    size_bytes: 23618711
+    sha256: 21f6582548ad48ec4da935a97173ba61479bc4b2ae2099050622259b7613799c
+  - file: jingchu01_dcmotor_dr_big_seed61_model3000.onnx
+    size_bytes: 2109906
+    sha256: cdddfee2388600c9c8d6896b22545bcf75e817e7cdb3e5dfe7c939d4aa46202b
+  - file: jingchu01_dcmotor_dr_medium_seed61_model3000.onnx
+    size_bytes: 2109906
+    sha256: 8440ae16b40c81f899dbf0a22c42497ef4219f364bab6882997b9d0b8772d02f
+  - file: jingchu01_dcmotor_dr_small_seed61_model3000.onnx
+    size_bytes: 2109906
+    sha256: 002563135ee574296765355b0884939b424da39e5771a36711d36eca2aea6c1d
+  - file: jingchu01_hybrid_pacehipankle_dcmotorknee_phys3_qdq_viscousfix_dr_big_seed71_model2000.onnx
+    size_bytes: 2109906
+    sha256: 3683e05ab4bb9712ac1e2ff0e9dc8e32fd04390a4f3f9681d97eb8438a6a11df
+  - file: jingchu01_hybrid_pacehipankle_dcmotorknee_phys3_qdq_viscousfix_dr_medium_seed71_model2000.onnx
+    size_bytes: 2109906
+    sha256: 69a66fd10ee7c1cb29a663612635bc61b6711a998798d43ec56d5c2d9d104636
+  - file: jingchu01_hybrid_pacehipankle_dcmotorknee_phys3_qdq_viscousfix_dr_small_seed71_model6000.onnx
+    size_bytes: 2109906
+    sha256: ce05dcebc7a0d6fd557a1cf3b6a23dd2b34a4b34215f57e6ba8c91689d3aee88
+  - file: jingchu01_pacedcmotor_phys3_qdq_viscousfix_dr_big_seed71_model3000.onnx
+    size_bytes: 2109906
+    sha256: 299629ad4943cb07b324a02fcc84639d996dab78af8b6e4b266e999380fb8b2e
+  - file: jingchu01_pacedcmotor_phys3_qdq_viscousfix_dr_medium_seed71_model6000.onnx
+    size_bytes: 2109906
+    sha256: 47973fe542d325ee63bdf3564626a8e3a68d1285f1b8b9a05ab0b30155dff642
+  - file: jingchu01_pacedcmotor_phys3_qdq_viscousfix_dr_small_seed71_model4000.onnx
+    size_bytes: 2109906
+    sha256: ac98ec584612fe62d224c814eb8d65e29b9319e60e61beee1075f4065ca1b701
+  - file: jingchu01_stage1_dcmotor_dr_gaitrestored_model5000.onnx
+    size_bytes: 2232786
+    sha256: 77288194925ac33531f8aefbc639335e68f5cd5a879e86818228cc15642e90b3
+  - file: jingchu01_stage1_dcmotor_dr_model10000.onnx
+    size_bytes: 2232786
+    sha256: 86a759cf7e3f22a66a6f79c1a8dfa4a99402ffcf23ca8adff9be441d759a5754
+  - file: jingchu01_stage1_dcmotor_no_dr_gaitrestored_model5000.onnx
+    size_bytes: 2232786
+    sha256: 5e5d66bb344725495b6321d3698903c5ad8d24c84a4a4f5d5750cb70c76cce65
+  - file: jingchu01_stage1_dcmotor_no_dr_model10000.onnx
+    size_bytes: 2232786
+    sha256: 6fcefc28280023912120292e10391aa8fdd061144c951684cd1e94909cc3c592
+  - file: jingchu01_stage1_pacedcmotor_dr_gaitrestored_model5000.onnx
+    size_bytes: 2232786
+    sha256: bced3fa5126c1c5b0130925d68ad5784a402338b537993c91c54b249f2e270b0
+  - file: jingchu01_stage1_pacedcmotor_dr_model10000.onnx
+    size_bytes: 2232786
+    sha256: 92329c114ec00764ad628683bc1b66830d4eda53b518a036e6371aa64a704e69
+  - file: jingchu01_stage1_pacedcmotor_no_dr_gaitrestored_model5000.onnx
+    size_bytes: 2232786
+    sha256: f688e3832658be9d22abde14af5eda05531d752cfc0f14e40031fb51bdf999a4
+  - file: jingchu01_stage1_pacedcmotor_no_dr_model10000.onnx
+    size_bytes: 2232786
+    sha256: 8fcebcfed81eaad985bd3c8f8f082e2b923897c74bc6e1aa71a510d93ab0ec1d
+  - file: jingchu01_stage2_b1_pace_robust_no_dr_model20000.onnx
+    size_bytes: 2232775
+    sha256: 9a77a6535130d3f6cb967c474f5da4541d89fc7dfd2c5a16fca4d96aea463f11
+  - file: jingchu01_stage2_b2_ac_mass_com_estimator_weighted_no_dr_model30000.onnx
+    size_bytes: 5474753
+    sha256: 24f4ccbb5307f17708e27ea85e78e104f128833ed4f7790790fe448648de6bf4
+  - file: jingchu01_stage2_b3_oracle_from_b1_no_dr_model30000.onnx
+    size_bytes: 2232775
+    sha256: d1b78c06a3511ba6c5d08171a86cd4d4e57076d944aa17832c5f0161788db3c2
+  - file: opentrack_g1_generalist.onnx
+    size_bytes: 8588031
+    sha256: 1320bddd4b981876e84243c0d336c8eaef57e202499b694cfbdc626fab3972c1
+  - file: policy_0520_1.onnx
+    size_bytes: 2579289
+    sha256: a2284ab53db09e61a79eac14396bba295c8a04f7efa8d8bce837afa995ea79bf
+  - file: policy_dance1_subject1.onnx
+    size_bytes: 1525463
+    sha256: 566711f299b14959716629a9192469b3a870644fa4b68ccdc3b0fdc08213d5a1
+  - file: tienkun_amp.onnx
+    size_bytes: 2702169
+    sha256: e997da155695e9c61005b318398ed97fe1e41c363467c42a098ce35458642b3f
+  - file: tienkun_amp_0515.onnx
+    size_bytes: 2579289
+    sha256: 5ce6c765fa7267ed6ca22597d6f5b8ae4e058c8fd1c113a9313db4d2e44e46ae
+  - file: walk2_subject2.onnx
+    size_bytes: 1367505
+    sha256: 4ca9d047c68cecd9a495020e4db77a0457a71e971d175f8fe55ef20e6f496250

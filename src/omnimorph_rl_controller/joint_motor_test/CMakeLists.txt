@@ -1,8 +1,5 @@
-﻿cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.16)
 project(joint_motor_test)
-
-get_filename_component(RL_MASTER_ROOT_DIR_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../rl_master" ABSOLUTE)
-add_compile_definitions(RL_MASTER_ROOT_DIR="${RL_MASTER_ROOT_DIR_PATH}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,14 +18,11 @@ find_package(yaml-cpp REQUIRED)
 add_executable(joint_motor_test_runner
   src/main.cpp
   src/joint_motor_test_runner.cpp
-  ../rl_master/dds_protocol.cpp
-  ../rl_master/deploy_state_machine.cpp
 )
 
 target_include_directories(joint_motor_test_runner PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
-  ${CMAKE_CURRENT_SOURCE_DIR}/../rl_master/include
 )
 
 ament_target_dependencies(joint_motor_test_runner
@@ -39,6 +33,7 @@ ament_target_dependencies(joint_motor_test_runner
 )
 
 target_link_libraries(joint_motor_test_runner
+  rl_master::rl_master_runtime
   yaml-cpp
 )
 
@@ -51,12 +46,9 @@ if(BUILD_TESTING)
 
   add_executable(test_optional_cst_selection_dds_protocol
     test/test_optional_cst_selection_dds_protocol.cpp
-    ../rl_master/dds_protocol.cpp
-  )
-  target_include_directories(test_optional_cst_selection_dds_protocol PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../rl_master/include
   )
   ament_target_dependencies(test_optional_cst_selection_dds_protocol std_msgs rl_master)
+  target_link_libraries(test_optional_cst_selection_dds_protocol rl_master::rl_master_runtime)
   add_test(NAME optional_cst_selection_dds_protocol COMMAND test_optional_cst_selection_dds_protocol)
 endif()
 

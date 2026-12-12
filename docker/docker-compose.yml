@@ -1,0 +1,22 @@
+services:
+  omnimorph-runtime:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        ROS_DISTRO: humble
+        BUILD_EDGE_ONLY: 0
+    image: omnimorph-runtime:humble
+    network_mode: host
+    ipc: host
+    environment:
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-73}
+      - OMNIMORPH_RUNTIME_ROOT=/workspace/omnimorph_runtime
+      - ROBOT_ASSETS_DIR=/assets
+    volumes:
+      - ..:/workspace/omnimorph_runtime
+    ulimits:
+      rtprio: 95
+      memlock: -1
+    stdin_open: true
+    tty: true

@@ -18,6 +18,7 @@
 #include "rl_master/kinematics/joint_data.h"
 #include "rl_master/rl_cfg.h"
 #include "rl_master/rl_protocol.h"
+#include "rl_master/runtime/safety_utils.h"
 #include "rl_master/runtime/realtime_utils.h"
 
 #ifdef OMNIMORPH_HAS_UNITREE_CRC
@@ -288,8 +289,8 @@ public:
                 "kp",
                 i,
                 pd_loop
-                    ? fallbackGain(
-                          commanded_kp_[i],
+                    ? rl_master::runtime::resolveUnitreePdGain(
+                          commanded_kp_[i], commanded_kd_[i], true,
                           static_cast<float>(lower_body ? default_lower_kp_ : default_upper_kp_))
                     : 0.0f);
             cmd.motor_cmd[i].kd = sanitizeFiniteScalar(
@@ -297,8 +298,8 @@ public:
                 "kd",
                 i,
                 pd_loop
-                    ? fallbackGain(
-                          commanded_kd_[i],
+                    ? rl_master::runtime::resolveUnitreePdGain(
+                          commanded_kp_[i], commanded_kd_[i], false,
                           static_cast<float>(lower_body ? default_lower_kd_ : default_upper_kd_))
                     : 0.0f);
         }

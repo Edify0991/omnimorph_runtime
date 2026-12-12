@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "refactor/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    container:
+      image: ros:humble-ros-base
+    env:
+      ORT_VERSION: "1.19.2"
+      ONNXRUNTIME_ROOT: /opt/onnxruntime
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends \
+            build-essential ccache cmake curl libeigen3-dev liblz4-dev \
+            libyaml-cpp-dev libzstd-dev python3-colcon-common-extensions \
+            python3-numpy python3-yaml \
+            ros-humble-ament-cmake-gtest ros-humble-ament-index-cpp
+
+      - name: Install ONNX Runtime
+        run: |
+          curl -fsSL "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-x64-${ORT_VERSION}.tgz" \
+            -o /tmp/ort.tgz
+          mkdir -p /opt/onnxruntime
+          tar -xzf /tmp/ort.tgz --strip-components=1 -C /opt/onnxruntime
+          rm -f /tmp/ort.tgz
+
+      - name: Build edge runtime + unit tests (Pinocchio OFF)
+        run: |
+          bash -lc '
+            source /opt/ros/humble/setup.bash
+            export LD_LIBRARY_PATH=/opt/onnxruntime/lib:${LD_LIBRARY_PATH:-}
+            ./script/build_edge.sh --edge-only --with-tests --jobs 2 SharedMemory rl_master joint_motor_test
+          '
+
+      - name: Run C++ unit tests
+        run: |
+          bash -lc '
+            source /opt/ros/humble/setup.bash
+            source install/setup.bash
+            export LD_LIBRARY_PATH=/opt/onnxruntime/lib:${LD_LIBRARY_PATH:-}
+            colcon test --packages-select rl_master joint_motor_test --event-handlers console_direct+
+            colcon test-result --verbose
+          '
+
+      - name: Verify policy manifest schema
+        run: |
+          python3 script/fetch_assets.py --list
+
+  repo-hygiene:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Guard against hardcoded developer home paths and binary bloat
+        run: |
+          if git ls-files '*.onnx' '*.mp4' '*.mcap' | grep -q .; then
+            echo "ERROR: Large binary artifacts must not be committed to Git."
+            git ls-files '*.onnx' '*.mp4' '*.mcap'
+            exit 1
+          fi
+          if grep -rn "/home/edify" README.md src/omnimorph_rl_controller/rl_master/CMakeLists.txt; then
+            echo "ERROR: Found hardcoded developer path /home/edify."
+            exit 1
+          fi

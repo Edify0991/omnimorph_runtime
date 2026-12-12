@@ -9,6 +9,7 @@ namespace rl_master
 enum class CommandRuntimeMode
 {
     kHold = 0,
+    kEstop,
     kPolicy,
     kCommandStream,
     kTestCsp,
@@ -36,6 +37,12 @@ inline CommandRuntimeDecision resolveCommandRuntimeMode(
         return decision;
     }
 
+    if (isOpenRlEstop(open_rl_value))
+    {
+        decision.mode = CommandRuntimeMode::kEstop;
+        decision.open_rl_active = false;
+        return decision;
+    }
     if (isOpenRlPolicyEnabled(open_rl_value))
     {
         decision.mode = CommandRuntimeMode::kPolicy;
@@ -106,6 +113,8 @@ inline const char *commandRuntimeModeName(CommandRuntimeMode mode)
     {
     case CommandRuntimeMode::kHold:
         return "hold";
+    case CommandRuntimeMode::kEstop:
+        return "estop";
     case CommandRuntimeMode::kPolicy:
         return "policy";
     case CommandRuntimeMode::kCommandStream:
