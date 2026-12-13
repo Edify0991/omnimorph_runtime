@@ -277,6 +277,7 @@ add_library(omnimorph_core SHARED
   rl_cfg.cpp
   onnx_policy_runner.cpp
   observation_builder.cpp
+  observation_term_registry.cpp
   policy_runtime.cpp
   pinocchio_motion_features.cpp
   reference_motion_provider.cpp

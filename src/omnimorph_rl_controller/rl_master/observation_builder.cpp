@@ -1,4 +1,5 @@
 #include "rl_master/observation_builder.h"
+#include "rl_master/observation_term_registry.h"
 
 #include <algorithm>
 #include <array>
@@ -654,7 +655,9 @@ ObservationManifest ObservationManifest::loadFromYAML(const std::string &yaml_fi
         }
         else
         {
-            term.count = getCountOrDefault(term_node, 0);
+            const auto custom_term = rl_master::ObservationTermRegistry::instance().findTerm(term.name);
+            const int fallback_dim = custom_term ? custom_term->default_dim : 0;
+            term.count = getCountOrDefault(term_node, fallback_dim);
         }
 
         manifest.terms_.push_back(term);
@@ -1243,12 +1246,28 @@ ObservationBuilder::ObservationBuilder(ObservationManifest manifest)
             continue;
         }
 
-        const auto provider_it = provider_map.find(term.name);
-        if (provider_it == provider_map.end())
+        ObservationProvider provider;
+        const auto custom_desc = rl_master::ObservationTermRegistry::instance().findTerm(term.name);
+        if (custom_desc.has_value())
         {
-            throw std::runtime_error("Unsupported observation term name: " + term.name);
+            if (custom_desc->validate)
+            {
+                custom_desc->validate(term);
+            }
+            provider.gather = custom_desc->gather;
+            provider.default_dim = custom_desc->default_dim;
+            provider.supports_count = custom_desc->supports_count;
+            provider.supports_components = custom_desc->supports_components;
         }
-        const auto &provider = provider_it->second;
+        else
+        {
+            const auto provider_it = provider_map.find(term.name);
+            if (provider_it == provider_map.end())
+            {
+                throw std::runtime_error("Unsupported observation term name: " + term.name);
+            }
+            provider = provider_it->second;
+        }
 
         if (!provider.supports_components && !term.components.empty())
         {
@@ -1465,6 +1484,63 @@ std::vector<ObservationTermLayout> ObservationBuilder::termLayout() const
     return layout;
 }
 
+void ObservationBuilder::buildInto(
+    const RobotState &robot,
+    const Cmd &cmd,
+    const std::vector<float> &last_action,
+    double phase_t,
+    const Sim2realCfg &cfg,
+    const std::vector<int> &obs_index_map,
+    const std::vector<int> &reference_index_map,
+    const ObservationFeatureContext &feature_context,
+    std::vector<float> *out_obs) const
+{
+    if (!out_obs)
+    {
+        throw std::invalid_argument("ObservationBuilder::buildInto requires non-null out_obs");
+    }
+    out_obs->clear();
+    if (out_obs->capacity() < expected_dim_)
+    {
+        out_obs->reserve(expected_dim_);
+    }
+
+    for (const auto &resolved_term : resolved_terms_)
+    {
+        const size_t before = out_obs->size();
+        resolved_term.gather(
+            resolved_term.config,
+            robot,
+            cmd,
+            last_action,
+            phase_t,
+            cfg,
+            obs_index_map,
+            reference_index_map,
+            feature_context,
+            out_obs);
+        const size_t added = out_obs->size() - before;
+        if (added != resolved_term.dim)
+        {
+            throw std::runtime_error(
+                "Observation term dim mismatch for '" + resolved_term.config.name +
+                "': expected " + std::to_string(resolved_term.dim) +
+                ", got " + std::to_string(added));
+        }
+    }
+
+    for (auto &value : *out_obs)
+    {
+        value = std::clamp(value, -cfg.clip_observations, cfg.clip_observations);
+    }
+
+    if (out_obs->size() != expected_dim_)
+    {
+        throw std::runtime_error("Observation dim mismatch: got " + std::to_string(out_obs->size()) +
+                                 ", expected " + std::to_string(expected_dim_));
+    }
+}
+
 std::vector<float> ObservationBuilder::build(
     const RobotState &robot,
     const Cmd &cmd,
@@ -1477,40 +1553,6 @@ std::vector<float> ObservationBuilder::build(
 {
     std::vector<float> obs;
     obs.reserve(expected_dim_);
-
-    for (const auto &resolved_term : resolved_terms_)
-    {
-        const size_t before = obs.size();
-        resolved_term.gather(
-            resolved_term.config,
-            robot,
-            cmd,
-            last_action,
-            phase_t,
-            cfg,
-            obs_index_map,
-            reference_index_map,
-            feature_context,
-            &obs);
-        const size_t added = obs.size() - before;
-        if (added != resolved_term.dim)
-        {
-            throw std::runtime_error(
-                "Observation term dim mismatch for '" + resolved_term.config.name +
-                "': expected " + std::to_string(resolved_term.dim) +
-                ", got " + std::to_string(added));
-        }
-    }
-
-    for (auto &value : obs)
-    {
-        value = std::clamp(value, -cfg.clip_observations, cfg.clip_observations);
-    }
-
-    if (obs.size() != expected_dim_)
-    {
-        throw std::runtime_error("Observation dim mismatch: got " + std::to_string(obs.size()) +
-                                 ", expected " + std::to_string(expected_dim_));
-    }
+    buildInto(robot, cmd, last_action, phase_t, cfg, obs_index_map, reference_index_map, feature_context, &obs);
     return obs;
 }

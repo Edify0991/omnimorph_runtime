@@ -46,6 +46,11 @@ struct ObservationTermLayout
 class ObservationManifest
 {
 public:
+    ObservationManifest() = default;
+    explicit ObservationManifest(
+        std::vector<ObservationTermConfig> terms,
+        std::vector<ComputedFeatureCfg> computed_features = {})
+        : terms_(std::move(terms)), computed_features_(std::move(computed_features)) {}
     static ObservationManifest loadFromYAML(const std::string &yaml_file);
     const std::vector<ObservationTermConfig> &terms() const;
     const std::vector<ComputedFeatureCfg> &computedFeatures() const;
@@ -59,6 +64,18 @@ class ObservationBuilder
 {
 public:
     explicit ObservationBuilder(ObservationManifest manifest);
+
+    // Hot-path zero-allocation overload reusing caller-owned buffer.
+    void buildInto(
+        const RobotState &robot,
+        const Cmd &cmd,
+        const std::vector<float> &last_action,
+        double phase_t,
+        const Sim2realCfg &cfg,
+        const std::vector<int> &obs_index_map,
+        const std::vector<int> &reference_index_map,
+        const ObservationFeatureContext &feature_context,
+        std::vector<float> *out_obs) const;
 
     std::vector<float> build(
         const RobotState &robot,

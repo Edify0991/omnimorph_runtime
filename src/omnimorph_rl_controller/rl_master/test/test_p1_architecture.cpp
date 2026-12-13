@@ -8,6 +8,7 @@
 #include "rl_master/kinematics/robot_kinematics_adapter.h"
 #include "rl_master/runtime/async_policy_executor.h"
 #include "rl_master/runtime/safety_supervisor.h"
+#include "rl_master/observation_term_registry.h"
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -216,6 +217,63 @@ TEST(AsyncPolicyExecutorTest, DecouplesSlowInferenceFromFastRealTimeLoop)
     EXPECT_NE(pkt.error_message.find("simulated policy runtime failure"), std::string::npos);
 
     executor.stop();
+}
+
+
+TEST(ObservationTermRegistryTest, ResolvesCustomRegisteredTermsAndSupportsZeroAllocBuildInto)
+{
+    rl_master::ObservationTermDescriptor desc;
+    desc.default_dim = 4;
+    desc.supports_count = true;
+    desc.gather = [](const ObservationTermConfig &term,
+                     const RobotState &,
+                     const Cmd &,
+                     const std::vector<float> &,
+                     double phase_t,
+                     const Sim2realCfg &,
+                     const std::vector<int> &,
+                     const std::vector<int> &,
+                     const ObservationFeatureContext &,
+                     std::vector<float> *out) {
+        const int n = term.count > 0 ? term.count : 4;
+        for (int i = 0; i < n; ++i)
+        {
+            out->push_back(static_cast<float>(phase_t) + static_cast<float>(i));
+        }
+    };
+    rl_master::ObservationTermRegistry::instance().registerTerm("quadruped_foot_contacts", desc);
+    EXPECT_TRUE(rl_master::ObservationTermRegistry::instance().hasTerm("quadruped_foot_contacts"));
+
+    ObservationTermConfig t1;
+    t1.name = "base_ang_vel";
+    t1.count = 3;
+    ObservationTermConfig t2;
+    t2.name = "quadruped_foot_contacts";
+    t2.count = 4;
+
+    ObservationManifest manifest({t1, t2});
+    ObservationBuilder builder(manifest);
+    EXPECT_EQ(builder.expectedDim(), 7u);
+
+    RobotState robot;
+    robot.base_ang_vel = {1.0f, 2.0f, 3.0f};
+    Cmd cmd{};
+    Sim2realCfg cfg;
+    cfg.scales.ang_vel = 0.5f;
+    cfg.clip_observations = 100.0f;
+
+    std::vector<float> buffer;
+    buffer.reserve(16);
+    const float *initial_data_ptr = buffer.data();
+
+    builder.buildInto(robot, cmd, {}, 10.0, cfg, {}, {}, {}, &buffer);
+    EXPECT_EQ(buffer.data(), initial_data_ptr); // Zero heap reallocation
+    ASSERT_EQ(buffer.size(), 7u);
+    EXPECT_FLOAT_EQ(buffer[0], 0.5f);
+    EXPECT_FLOAT_EQ(buffer[1], 1.0f);
+    EXPECT_FLOAT_EQ(buffer[2], 1.5f);
+    EXPECT_FLOAT_EQ(buffer[3], 10.0f);
+    EXPECT_FLOAT_EQ(buffer[6], 13.0f);
 }
 
 } // namespace
