@@ -264,8 +264,8 @@ if(_rl_master_runtime_rpath_dirs)
   string(JOIN ":" RL_MASTER_RPATH ${_rl_master_runtime_rpath_dirs})
 endif()
 
-add_library(rl_master_runtime SHARED
-  dds_protocol.cpp
+# 1) Pure C++17 core engine: ZERO ROS 2 / rclcpp / RMW dependencies.
+add_library(omnimorph_core SHARED
   deploy_state_machine.cpp
   external_observation_provider.cpp
   filters/base_velocity_kalman_filter.cpp
@@ -285,33 +285,26 @@ add_library(rl_master_runtime SHARED
   math_tool.cpp
 )
 
-target_include_directories(rl_master_runtime PUBLIC
+target_include_directories(omnimorph_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
 # Dev-tree fallback hint only (PRIVATE to rl_cfg.cpp; runtime prefers env vars and install/share/rl_master)
-target_compile_definitions(rl_master_runtime PRIVATE
+target_compile_definitions(omnimorph_core PRIVATE
   RL_MASTER_DEV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
 )
-target_include_directories(rl_master_runtime PRIVATE
+target_include_directories(omnimorph_core PRIVATE
   ${ONNXRUNTIME_INCLUDE_DIR}
 )
-ament_target_dependencies(rl_master_runtime PUBLIC
-  rclcpp
-  std_msgs
-  sensor_msgs
-  geometry_msgs
-  nav_msgs
-)
-target_link_libraries(rl_master_runtime PUBLIC
+target_link_libraries(omnimorph_core PUBLIC
   yaml-cpp
   Eigen3::Eigen
 )
 if(RL_MASTER_PINOCCHIO_FOUND)
-  target_compile_definitions(rl_master_runtime PRIVATE RL_MASTER_HAS_PINOCCHIO=1)
-  target_link_libraries(rl_master_runtime PRIVATE pinocchio::pinocchio)
+  target_compile_definitions(omnimorph_core PRIVATE RL_MASTER_HAS_PINOCCHIO=1)
+  target_link_libraries(omnimorph_core PRIVATE pinocchio::pinocchio)
 endif()
-target_link_libraries(rl_master_runtime PRIVATE
+target_link_libraries(omnimorph_core PRIVATE
   onnxruntime::onnxruntime
   Threads::Threads
   ${ZSTD_LIBRARY}
@@ -319,10 +312,10 @@ target_link_libraries(rl_master_runtime PRIVATE
   rl_master_arch_flags
   rl_master_low_memory_flags
 )
-target_compile_features(rl_master_runtime PUBLIC cxx_std_17)
+target_compile_features(omnimorph_core PUBLIC cxx_std_17)
 
 if(RL_MASTER_ENABLE_PCH AND NOT RL_MASTER_LOW_MEMORY_BUILD)
-  target_precompile_headers(rl_master_runtime PRIVATE
+  target_precompile_headers(omnimorph_core PRIVATE
     <algorithm>
     <array>
     <chrono>
@@ -336,6 +329,38 @@ if(RL_MASTER_ENABLE_PCH AND NOT RL_MASTER_LOW_MEMORY_BUILD)
     <yaml-cpp/yaml.h>
   )
 endif()
+
+if(RL_MASTER_RPATH)
+  set_target_properties(omnimorph_core PROPERTIES
+    BUILD_RPATH "${RL_MASTER_RPATH}"
+    INSTALL_RPATH "${RL_MASTER_RPATH}"
+    INSTALL_RPATH_USE_LINK_PATH TRUE
+  )
+endif()
+
+# 2) Thin ROS 2 transport shell wrapping omnimorph_core for ROS-based executables.
+add_library(rl_master_runtime SHARED
+  dds_protocol.cpp
+)
+target_include_directories(rl_master_runtime PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+ament_target_dependencies(rl_master_runtime PUBLIC
+  rclcpp
+  std_msgs
+  sensor_msgs
+  geometry_msgs
+  nav_msgs
+)
+target_link_libraries(rl_master_runtime
+  PUBLIC
+    omnimorph_core
+  PRIVATE
+    rl_master_arch_flags
+    rl_master_low_memory_flags
+)
+target_compile_features(rl_master_runtime PUBLIC cxx_std_17)
 
 if(RL_MASTER_RPATH)
   set_target_properties(rl_master_runtime PROPERTIES
@@ -532,7 +557,7 @@ if(BUILD_TESTING)
         test/test_p0_safety_and_config.cpp
       )
       target_link_libraries(test_p0_safety_and_config
-        rl_master_runtime
+        omnimorph_core
       )
     endif()
   endif()
@@ -541,6 +566,7 @@ endif()
 install(TARGETS
   rl_master_arch_flags
   rl_master_low_memory_flags
+  omnimorph_core
   rl_master_runtime
   EXPORT export_rl_master
   DESTINATION lib/${PROJECT_NAME}
