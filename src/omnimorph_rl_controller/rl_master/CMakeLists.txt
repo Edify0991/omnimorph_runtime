@@ -268,6 +268,7 @@ endif()
 add_library(omnimorph_core SHARED
   deploy_state_machine.cpp
   external_observation_provider.cpp
+  hal/robot_hal.cpp
   filters/base_velocity_kalman_filter.cpp
   logging/mcap_writer.cpp
   logging/runtime_recorder.cpp
@@ -558,6 +559,15 @@ if(BUILD_TESTING)
       )
       target_link_libraries(test_p0_safety_and_config
         omnimorph_core
+      )
+    endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/test_p1_architecture.cpp")
+      ament_add_gtest(test_p1_architecture
+        test/test_p1_architecture.cpp
+      )
+      target_link_libraries(test_p1_architecture
+        omnimorph_core
+        rl_master_robot_kinematics
       )
     endif()
   endif()

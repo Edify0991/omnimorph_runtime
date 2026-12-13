@@ -659,6 +659,11 @@ JointGroupsConfig loadJointGroupsFromYAML(
     out.leg = loadJointGroupNamesFromRoot(joint_groups, "leg", false);
     out.arm = loadJointGroupNamesFromRoot(joint_groups, "arm", false);
     out.waist = loadJointGroupNamesFromRoot(joint_groups, "waist", false);
+    for (auto it = joint_groups.begin(); it != joint_groups.end(); ++it)
+    {
+        const std::string group_key = it->first.as<std::string>();
+        out.named_groups[group_key] = loadJointGroupNamesFromRoot(joint_groups, group_key.c_str(), false);
+    }
     return out;
 }
 

@@ -53,6 +53,8 @@ struct JointGroupsConfig
     std::vector<std::string> leg;
     std::vector<std::string> arm;
     std::vector<std::string> waist;
+    // Morphology-agnostic arbitrary joint groups (e.g. fl_leg/fr_leg/rl_leg/rr_leg, wheels, hands, head).
+    std::map<std::string, std::vector<std::string>> named_groups;
 };
 
 struct RootConfigDocument

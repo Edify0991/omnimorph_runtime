@@ -235,31 +235,96 @@ private:
 
 } // namespace
 
+std::string KinematicsAdapterRegistry::normalizeId(std::string id)
+{
+    return normalizeAdapterId(std::move(id));
+}
+
+KinematicsAdapterRegistry::KinematicsAdapterRegistry()
+{
+    auto direct_identity = []() { return std::make_unique<DirectMappingKinematicsAdapter>("identity"); };
+    auto jc01_factory = []() { return std::make_unique<Jc01KinematicsAdapter>(); };
+    auto g1_factory = []() { return std::make_unique<DirectMappingKinematicsAdapter>("unitree_g1"); };
+    auto jc05_factory = []() { return std::make_unique<DirectMappingKinematicsAdapter>("jc05_quadruped"); };
+
+    factories_[""] = direct_identity;
+    factories_["identity"] = direct_identity;
+    factories_["direct"] = direct_identity;
+    factories_["passthrough"] = direct_identity;
+    factories_["none"] = direct_identity;
+    factories_["jc01"] = jc01_factory;
+    factories_["jingchu01"] = jc01_factory;
+    factories_["unitree_g1"] = g1_factory;
+    factories_["g1"] = g1_factory;
+    factories_["jc05"] = jc05_factory;
+    factories_["jc05_quadruped"] = jc05_factory;
+}
+
+KinematicsAdapterRegistry &KinematicsAdapterRegistry::instance()
+{
+    static KinematicsAdapterRegistry reg;
+    return reg;
+}
+
+void KinematicsAdapterRegistry::registerAdapter(const std::string &adapter_id, Factory factory)
+{
+    const std::string key = normalizeId(adapter_id);
+    if (key.empty() || !factory)
+    {
+        throw std::invalid_argument("KinematicsAdapterRegistry::registerAdapter requires non-empty id and valid factory");
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    factories_[key] = std::move(factory);
+}
+
+bool KinematicsAdapterRegistry::hasAdapter(const std::string &adapter_id) const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return factories_.find(normalizeId(adapter_id)) != factories_.end();
+}
+
+std::unique_ptr<RobotKinematicsAdapter> KinematicsAdapterRegistry::create(const std::string &adapter_id) const
+{
+    const std::string key = normalizeId(adapter_id);
+    Factory factory;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto it = factories_.find(key);
+        if (it != factories_.end())
+        {
+            factory = it->second;
+        }
+    }
+    if (!factory)
+    {
+        std::ostringstream oss;
+        oss << "unsupported robot_kinematics_adapter '" << adapter_id << "'. Registered adapters:";
+        for (const auto &name : registeredIds())
+        {
+            if (!name.empty()) oss << " " << name;
+        }
+        throw std::runtime_error(oss.str());
+    }
+    return factory();
+}
+
+std::vector<std::string> KinematicsAdapterRegistry::registeredIds() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<std::string> ids;
+    ids.reserve(factories_.size());
+    for (const auto &kv : factories_)
+    {
+        if (!kv.first.empty()) ids.push_back(kv.first);
+    }
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
 std::unique_ptr<RobotKinematicsAdapter> createRobotKinematicsAdapter(
     const std::string &adapter_id)
 {
-    const std::string id = normalizeAdapterId(adapter_id);
-    if (id.empty() || id == "identity" || id == "direct" || id == "passthrough" || id == "none")
-    {
-        return std::make_unique<DirectMappingKinematicsAdapter>("identity");
-    }
-    if (id == "jc01" || id == "jingchu01")
-    {
-        return std::make_unique<Jc01KinematicsAdapter>();
-    }
-    if (id == "unitree_g1" || id == "g1")
-    {
-        return std::make_unique<DirectMappingKinematicsAdapter>("unitree_g1");
-    }
-    if (id == "jc05" || id == "jc05_quadruped")
-    {
-        return std::make_unique<DirectMappingKinematicsAdapter>("jc05_quadruped");
-    }
-
-    std::ostringstream oss;
-    oss << "unsupported robot_kinematics_adapter '" << adapter_id
-        << "'. Supported adapters: jc01, unitree_g1, jc05_quadruped, identity";
-    throw std::runtime_error(oss.str());
+    return KinematicsAdapterRegistry::instance().create(adapter_id);
 }
 
 } // namespace rl_master::kinematics
