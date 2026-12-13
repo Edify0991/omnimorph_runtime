@@ -283,6 +283,7 @@ add_library(omnimorph_core SHARED
   onnx_policy_runner.cpp
   observation_builder.cpp
   observation_term_registry.cpp
+  perception/depth_pipeline.cpp
   policy_runtime.cpp
   pinocchio_motion_features.cpp
   reference_motion_provider.cpp
@@ -577,6 +578,14 @@ if(BUILD_TESTING)
       target_link_libraries(test_p1_architecture
         omnimorph_core
         rl_master_robot_kinematics
+      )
+    endif()
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/test_p2_perception_and_bundle.cpp")
+      ament_add_gtest(test_p2_perception_and_bundle
+        test/test_p2_perception_and_bundle.cpp
+      )
+      target_link_libraries(test_p2_perception_and_bundle
+        omnimorph_core
       )
     endif()
   endif()
