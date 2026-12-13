@@ -282,6 +282,8 @@ add_library(omnimorph_core SHARED
   reference_motion_provider.cpp
   runtime/integrated_controller_runtime.cpp
   runtime/realtime_utils.cpp
+  runtime/safety_supervisor.cpp
+  runtime/async_policy_executor.cpp
   robot_state.cpp
   math_tool.cpp
 )
