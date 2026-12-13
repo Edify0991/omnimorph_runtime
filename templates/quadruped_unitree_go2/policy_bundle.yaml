@@ -1,0 +1,64 @@
+# Self-Describing Policy Bundle Template for Unitree Go2 (12-DoF Quadruped)
+schema_version: 1
+name: unitree_go2_locomotion_template
+policy_family: locomotion
+
+robot:
+  id: unitree_go2
+  morphology: quadruped
+  joint_names:
+    - FL_hip_joint
+    - FL_thigh_joint
+    - FL_calf_joint
+    - FR_hip_joint
+    - FR_thigh_joint
+    - FR_calf_joint
+    - RL_hip_joint
+    - RL_thigh_joint
+    - RL_calf_joint
+    - RR_hip_joint
+    - RR_thigh_joint
+    - RR_calf_joint
+  default_joint_pos: [0.1, 0.8, -1.5, -0.1, 0.8, -1.5, 0.1, 1.0, -1.5, -0.1, 1.0, -1.5]
+  kp: [25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0]
+  kd: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+  torque_limits: [23.7, 23.7, 35.5, 23.7, 23.7, 35.5, 23.7, 23.7, 35.5, 23.7, 23.7, 35.5]
+
+model:
+  policy_onnx: policy.onnx
+  obs_input_name: obs
+  action_output_name: actions
+
+runtime:
+  control_hz: 50
+  solver_hz: 500
+  obs_history_length: 1
+  obs_stack_layout: frame_major
+  action_scale: 0.25
+  clip_observations: 100.0
+  clip_actions: 100.0
+
+observation_terms:
+  - name: base_ang_vel
+    count: 3
+  - name: projected_gravity
+    count: 3
+  - name: command
+    count: 3
+  - name: joint_pos
+    count: 12
+  - name: joint_vel
+    count: 12
+  - name: last_action
+    count: 12
+
+safety:
+  estop_mode: passive_damping
+  estop_damping_kd: 2.0
+  estop_on_nan_command: true
+  enable_tilt_cutoff: true
+  max_tilt_rad: 1.2
+  enable_imu_watchdog: true
+  imu_timeout_s: 0.25
+  enable_motor_watchdog: true
+  motor_feedback_timeout_s: 0.10

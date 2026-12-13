@@ -416,6 +416,21 @@ target_link_libraries(rl_master_robot_kinematics
 )
 
 if(RL_MASTER_BUILD_TEST_TOOLS)
+  add_executable(omnimorph_standalone_demo
+    examples/standalone_core_demo.cpp
+  )
+  target_link_libraries(omnimorph_standalone_demo
+    omnimorph_core
+    rl_master_arch_flags
+    rl_master_low_memory_flags
+  )
+  set_target_properties(omnimorph_standalone_demo PROPERTIES
+    BUILD_RPATH "${RL_MASTER_RPATH}"
+    INSTALL_RPATH "${RL_MASTER_RPATH}"
+    INSTALL_RPATH_USE_LINK_PATH TRUE
+  )
+  install(TARGETS omnimorph_standalone_demo DESTINATION lib/${PROJECT_NAME})
+
   add_executable(test_kine
     test_kine.cpp
   )

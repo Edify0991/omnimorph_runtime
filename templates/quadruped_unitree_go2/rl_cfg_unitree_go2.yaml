@@ -1,0 +1,53 @@
+# Example Robot Root Config Template for a 12-DoF Quadruped (Unitree Go2)
+robot_identity:
+  id: unitree_go2
+  morphology: quadruped
+  vendor: unitree
+  kinematics_adapter: identity
+  motor_io_backend: unitree_go2_hal
+
+robot_global_joint_order:
+  - FL_hip_joint
+  - FL_thigh_joint
+  - FL_calf_joint
+  - FR_hip_joint
+  - FR_thigh_joint
+  - FR_calf_joint
+  - RL_hip_joint
+  - RL_thigh_joint
+  - RL_calf_joint
+  - RR_hip_joint
+  - RR_thigh_joint
+  - RR_calf_joint
+
+robot_global_motor_order:
+  - FL_hip_joint
+  - FL_thigh_joint
+  - FL_calf_joint
+  - FR_hip_joint
+  - FR_thigh_joint
+  - FR_calf_joint
+  - RL_hip_joint
+  - RL_thigh_joint
+  - RL_calf_joint
+  - RR_hip_joint
+  - RR_thigh_joint
+  - RR_calf_joint
+
+# Generalized morphology-agnostic joint groups (parsed into JointGroupsConfig::named_groups)
+joint_groups:
+  fl_leg: [FL_hip_joint, FL_thigh_joint, FL_calf_joint]
+  fr_leg: [FR_hip_joint, FR_thigh_joint, FR_calf_joint]
+  rl_leg: [RL_hip_joint, RL_thigh_joint, RL_calf_joint]
+  rr_leg: [RR_hip_joint, RR_thigh_joint, RR_calf_joint]
+
+safety:
+  estop_mode: passive_damping
+  estop_damping_kd: 2.0
+  estop_on_nan_command: true
+  enable_tilt_cutoff: true
+  max_tilt_rad: 1.2
+  enable_imu_watchdog: true
+  imu_timeout_s: 0.25
+  enable_motor_watchdog: true
+  motor_feedback_timeout_s: 0.10
