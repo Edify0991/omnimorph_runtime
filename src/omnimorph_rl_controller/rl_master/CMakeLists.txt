@@ -274,6 +274,11 @@ add_library(omnimorph_core SHARED
   logging/runtime_recorder.cpp
   mode_profile_registry.cpp
   RL_controller.cpp
+  rl_controller_helpers.cpp
+  rl_controller_profiles.cpp
+  rl_controller_features.cpp
+  extensions/jc01_mass_com_workflow.cpp
+  extensions/sonic_policy_extension.cpp
   rl_cfg.cpp
   onnx_policy_runner.cpp
   observation_builder.cpp
@@ -298,6 +303,7 @@ target_compile_definitions(omnimorph_core PRIVATE
   RL_MASTER_DEV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
 )
 target_include_directories(omnimorph_core PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}
   ${ONNXRUNTIME_INCLUDE_DIR}
 )
 target_link_libraries(omnimorph_core PUBLIC
