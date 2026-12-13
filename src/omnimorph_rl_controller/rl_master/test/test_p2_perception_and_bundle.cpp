@@ -4,6 +4,13 @@
 #include <vector>
 
 #include "rl_master/perception/depth_pipeline.h"
+#include "rl_master/policy_bundle.h"
+#include "rl_master/onnx_policy_runner.h"
+#include <onnxruntime_cxx_api.h>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 
 namespace
 {
@@ -90,6 +97,139 @@ TEST(TimestampedFeatureChannelTest, TracksHardwareStampFreshness)
     EXPECT_EQ(snap.values.size(), 4u);
     EXPECT_TRUE(chan.isFresh(5'100'000'000ULL, 0.2));
     EXPECT_FALSE(chan.isFresh(5'300'000'000ULL, 0.2));
+}
+
+
+TEST(PolicyBundleTest, LoadsSelfDescribingQuadrupedBundleAndAppliesToSim2realCfg)
+{
+    const auto tmp_dir = std::filesystem::temp_directory_path() / "omnimorph_test_quad_bundle";
+    std::filesystem::create_directories(tmp_dir);
+    const auto yaml_path = tmp_dir / "policy_bundle.yaml";
+    {
+        std::ofstream ofs(yaml_path);
+        ofs << R"(
+schema_version: 1
+name: unitree_go2_walk_v1
+policy_family: locomotion
+robot:
+  id: unitree_go2
+  morphology: quadruped
+  joint_names:
+    - FL_hip
+    - FL_thigh
+    - FL_calf
+    - FR_hip
+    - FR_thigh
+    - FR_calf
+    - RL_hip
+    - RL_thigh
+    - RL_calf
+    - RR_hip
+    - RR_thigh
+    - RR_calf
+  default_joint_pos: [0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5]
+  kp: [25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25]
+  kd: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+  torque_limits: [23.7, 23.7, 35.5, 23.7, 23.7, 35.5, 23.7, 23.7, 35.5, 23.7, 23.7, 35.5]
+model:
+  policy_onnx: policy.onnx
+  obs_input_name: obs
+  action_output_name: actions
+runtime:
+  control_hz: 50
+  solver_hz: 500
+  obs_history_length: 1
+  action_scale: 0.25
+observation_terms:
+  - name: base_ang_vel
+    count: 3
+  - name: projected_gravity
+    count: 3
+  - name: command
+    count: 3
+  - name: joint_pos
+    count: 12
+  - name: joint_vel
+    count: 12
+  - name: last_action
+    count: 12
+safety:
+  estop_mode: passive_damping
+  estop_damping_kd: 2.5
+  enable_tilt_cutoff: true
+  max_tilt_rad: 1.2
+)";
+    }
+
+    const auto bundle = rl_master::PolicyBundle::loadFromPath(tmp_dir);
+    EXPECT_EQ(bundle.name, "unitree_go2_walk_v1");
+    EXPECT_EQ(bundle.morphology, "quadruped");
+    EXPECT_EQ(bundle.joint_names.size(), 12u);
+
+    const auto manifest = bundle.toObservationManifest();
+    ObservationBuilder builder(manifest);
+    EXPECT_EQ(builder.expectedDim(), 45u); // 3+3+3+12+12+12
+
+    Sim2realCfg cfg;
+    bundle.applyToSim2realCfg(&cfg);
+    EXPECT_EQ(cfg.robot_id, "unitree_go2");
+    EXPECT_EQ(cfg.robot_morphology, "quadruped");
+    EXPECT_EQ(cfg.action_dim, 12);
+    EXPECT_EQ(cfg.safety.estop_mode, "passive_damping");
+    EXPECT_FLOAT_EQ(cfg.safety.estop_damping_kd, 2.5f);
+    EXPECT_TRUE(cfg.safety.enable_tilt_cutoff);
+
+    std::filesystem::remove_all(tmp_dir);
+}
+
+TEST(LegacyOnnxCompatibilityTest, ExistingPoliciesLoadAndInferCleanlyWhenMirrorPresent)
+{
+    // If OMNIMORPH_LEGACY_POLICIES_DIR is set (pointing to existing checkpoints),
+    // verify real legacy ONNX policies (AMP / GMT / BeyondMimic / OpenTrack) load and run cleanly!
+    const char *dir_env = std::getenv("OMNIMORPH_LEGACY_POLICIES_DIR");
+    if (!dir_env || dir_env[0] == '\0')
+    {
+        GTEST_SKIP() << "OMNIMORPH_LEGACY_POLICIES_DIR not set; skipping live ONNX checkpoint smoke test.";
+    }
+
+    const std::filesystem::path pol_dir(dir_env);
+    struct Case { const char *file; int obs_dim; int obs_stack_n; int action_dim; };
+    const std::vector<Case> cases = {
+        {"Jingchu01-AMP-Flat_model_18500.onnx", 93, 4, 28},
+        {"policy_0520_1.onnx", 93, 10, 28},
+    };
+
+    Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "legacy_onnx_compat_test");
+    int tested = 0;
+    for (const auto &c : cases)
+    {
+        const auto onnx_path = pol_dir / c.file;
+        if (!std::filesystem::exists(onnx_path))
+        {
+            continue;
+        }
+        Sim2realCfg cfg;
+        cfg.policy_path = onnx_path.string();
+        cfg.policy_name = c.file;
+        cfg.obs_dim = c.obs_dim;
+        cfg.obs_stack_N = c.obs_stack_n;
+        cfg.action_dim = c.action_dim;
+        cfg.enable_metadata_check = false;
+
+        OnnxPolicyRunner runner(env, onnx_path.string(), cfg, c.file);
+        runner.init();
+        std::vector<float> obs_frame(static_cast<size_t>(c.obs_dim), 0.0f);
+        std::vector<float> stacked_obs(static_cast<size_t>(c.obs_dim * c.obs_stack_n), 0.0f);
+        std::vector<float> last_act(static_cast<size_t>(c.action_dim), 0.0f);
+        auto res = runner.forward(stacked_obs, obs_frame, last_act, {}, true);
+        ASSERT_EQ(res.action.size(), static_cast<size_t>(c.action_dim));
+        for (float v : res.action)
+        {
+            EXPECT_TRUE(std::isfinite(v)) << "Non-finite action from legacy policy " << c.file;
+        }
+        ++tested;
+    }
+    EXPECT_GT(tested, 0) << "Expected at least one legacy ONNX checkpoint in " << pol_dir;
 }
 
 } // namespace

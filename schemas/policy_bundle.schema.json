@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnimorph-runtime.local/schemas/policy_bundle.schema.json",
+  "title": "OmniMorph Policy Bundle Manifest",
+  "type": "object",
+  "required": ["schema_version", "name", "robot", "model", "runtime"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "policy_family": { "type": "string" },
+    "robot": {
+      "type": "object",
+      "required": ["id", "morphology", "joint_names"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "morphology": { "type": "string", "enum": ["humanoid", "quadruped", "wheel_legged", "custom"] },
+        "joint_names": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "default_joint_pos": { "type": "array", "items": { "type": "number" } },
+        "kp": { "type": "array", "items": { "type": "number", "minimum": 0 } },
+        "kd": { "type": "array", "items": { "type": "number", "minimum": 0 } },
+        "torque_limits": { "type": "array", "items": { "type": "number", "minimum": 0 } }
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": ["policy_onnx"],
+      "properties": {
+        "policy_onnx": { "type": "string", "minLength": 1 },
+        "encoder_onnx": { "type": "string" },
+        "reference_motion": { "type": "string" },
+        "sha256": { "type": "string" },
+        "obs_input_name": { "type": "string" },
+        "action_output_name": { "type": "string" }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "control_hz": { "type": "number", "exclusiveMinimum": 0 },
+        "solver_hz": { "type": "number", "exclusiveMinimum": 0 },
+        "obs_history_length": { "type": "integer", "minimum": 1 },
+        "obs_stack_layout": { "type": "string", "enum": ["frame_major", "term_major"] },
+        "action_scale": { "type": "number" },
+        "clip_observations": { "type": "number", "exclusiveMinimum": 0 },
+        "clip_actions": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "observation_terms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "enabled": { "type": "boolean" },
+          "count": { "type": "integer", "minimum": 0 },
+          "source": { "type": "string" },
+          "components": { "type": "array", "items": { "type": "string" } },
+          "values": { "type": "array", "items": { "type": "number" } }
+        }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "properties": {
+        "estop_mode": { "type": "string", "enum": ["passive_damping", "disable", "hold_pose"] },
+        "estop_damping_kd": { "type": "number", "minimum": 0 },
+        "estop_on_nan_command": { "type": "boolean" },
+        "enable_tilt_cutoff": { "type": "boolean" },
+        "max_tilt_rad": { "type": "number", "exclusiveMinimum": 0 },
+        "enable_imu_watchdog": { "type": "boolean" },
+        "imu_timeout_s": { "type": "number", "minimum": 0 },
+        "enable_motor_watchdog": { "type": "boolean" },
+        "motor_feedback_timeout_s": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

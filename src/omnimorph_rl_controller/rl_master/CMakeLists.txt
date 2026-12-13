@@ -284,6 +284,7 @@ add_library(omnimorph_core SHARED
   observation_builder.cpp
   observation_term_registry.cpp
   perception/depth_pipeline.cpp
+  policy_bundle.cpp
   policy_runtime.cpp
   pinocchio_motion_features.cpp
   reference_motion_provider.cpp
@@ -584,8 +585,12 @@ if(BUILD_TESTING)
       ament_add_gtest(test_p2_perception_and_bundle
         test/test_p2_perception_and_bundle.cpp
       )
+      target_include_directories(test_p2_perception_and_bundle PRIVATE
+        ${ONNXRUNTIME_INCLUDE_DIR}
+      )
       target_link_libraries(test_p2_perception_and_bundle
         omnimorph_core
+        onnxruntime::onnxruntime
       )
     endif()
   endif()
