@@ -175,3 +175,6 @@ policies:
   - file: walk2_subject2.onnx
     size_bytes: 1367505
     sha256: 4ca9d047c68cecd9a495020e4db77a0457a71e971d175f8fe55ef20e6f496250
+  - file: safemimic_dbi_g1_lidar10hz.onnx
+    size_bytes: 35879310
+    sha256: 591a87dbba0ae06b0c1bdf4fe8a8f3f7faff6b89857558161c7c45bc8b5484b5

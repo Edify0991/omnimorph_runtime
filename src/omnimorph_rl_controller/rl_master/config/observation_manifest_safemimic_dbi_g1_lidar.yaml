@@ -1,0 +1,26 @@
+observation_manifest:
+  schema_version: 3
+  profile: "safemimic_dbi_g1_lidar"
+  # 93-D proprioceptive frame (stacked 10 frames frame-major -> [1, 10, 93] for ONNX input 'history'):
+  #   projected_gravity(3) + base_ang_vel(3) + joint_pos(29, relative to default)
+  #   + joint_vel(29) + last_action(29)
+  # Companion external_observations bound via policy_io.onnx_inputs:
+  #   - goal_motion [1, 640] <- /safemimic/goal_motion (OptiTrack-free reference window + IMU rel_ori_rot6d)
+  #   - safety      [1, 136] <- /safemimic/c_safe      (10 Hz Livox Mid-360 15-sphere barrier obs + r=1 vel cap)
+  terms:
+    - name: projected_gravity
+      enabled: true
+      count: 3
+    - name: base_ang_vel
+      enabled: true
+      count: 3
+      components: [x, y, z]
+    - name: joint_pos
+      enabled: true
+      count: 29
+    - name: joint_vel
+      enabled: true
+      count: 29
+    - name: last_action
+      enabled: true
+      count: 29
