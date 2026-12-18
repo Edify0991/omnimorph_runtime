@@ -32,7 +32,7 @@ RL_CFG_ARG="$(detect_rl_cfg_arg "$@" || true)"
 RMW_DEFAULT="rmw_fastrtps_cpp"
 if [[ -n "${RL_CFG_ARG}" ]]; then
   case "$(basename "${RL_CFG_ARG}")" in
-    rl_cfg_unitree_g1.yaml)
+    rl_cfg_unitree_g1.yaml|rl_cfg_unitree_g1_iiwbc_tray.yaml|rl_cfg_unitree_g1_iiwbc_tray_real.yaml)
       UNITREE_TRANSPORT="$(detect_unitree_transport_from_config "${RL_CFG_ARG}" || true)"
       if is_unitree_ros2_transport "${UNITREE_TRANSPORT}"; then
         RMW_DEFAULT="rmw_cyclonedds_cpp"

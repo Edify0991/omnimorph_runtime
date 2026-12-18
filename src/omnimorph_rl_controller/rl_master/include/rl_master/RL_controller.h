@@ -18,6 +18,7 @@
 #include "cmd.h"
 #include "deploy_state_machine.h"
 #include "external_observation_provider.h"
+#include "iiwbc_inertial_impedance.h"
 #include "filters/base_velocity_kalman_filter.h"
 #include "logging/runtime_log_types.h"
 #include "math_tool.h"
@@ -227,6 +228,14 @@ private:
     bool base_velocity_filter_time_initialized_ = false;
 
     ExternalObservationProvider external_observation_provider_;
+    void ensureIIWbcEngineInitialized(const Sim2realCfg &cfg);
+    std::array<float, 3> extractIIWbcBaseLinVelBody(const Sim2realCfg &cfg) const;
+    std::unique_ptr<rl_master::IIWbcInertialImpedance> iiwbc_engine_;
+    std::string iiwbc_configured_urdf_path_;
+    std::vector<float> iiwbc_base_lin_vel_;
+    std::vector<float> iiwbc_last_action_;
+    std::vector<float> iiwbc_tray_obs_;
+    bool iiwbc_running_initialized_ = false;
     rl_master::DeployStateMachine deploy_state_machine_;
     rl_master::DeployLifecycleState last_deploy_state_ = rl_master::DeployLifecycleState::kInitializing;
     bool deploy_state_machine_initialized_ = false;

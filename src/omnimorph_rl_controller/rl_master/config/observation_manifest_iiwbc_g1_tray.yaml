@@ -1,0 +1,12 @@
+observation_manifest:
+  schema_version: 3
+  profile: iiwbc_g1_tray
+  terms:
+    - {name: feature, source: iiwbc_base_lin_vel, enabled: true, count: 3}
+    - {name: base_ang_vel, enabled: true, count: 3, components: [x, y, z]}
+    - {name: projected_gravity, enabled: true, count: 3}
+    - {name: joint_pos, enabled: true, count: 29}
+    - {name: joint_vel, enabled: true, count: 29}
+    - {name: feature, source: iiwbc_last_action, enabled: true, count: 33}
+    - {name: command, enabled: true, count: 3}
+    - {name: feature, source: iiwbc_tray_obs, enabled: true, count: 19}

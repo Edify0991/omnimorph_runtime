@@ -82,6 +82,7 @@ find_package(nav_msgs REQUIRED)
 find_package(SharedMemory REQUIRED)
 find_package(unitree_hg QUIET)
 find_package(yaml-cpp REQUIRED)
+find_package(Eigen3 REQUIRED NO_MODULE)
 find_package(SymEngine CONFIG QUIET)
 
 set(UNITREE_SDK2_FOUND FALSE)
@@ -267,6 +268,7 @@ add_library(rl_master_runtime SHARED
   observation_builder.cpp
   policy_runtime.cpp
   pinocchio_motion_features.cpp
+  iiwbc_inertial_impedance.cpp
   reference_motion_provider.cpp
   runtime/integrated_controller_runtime.cpp
   runtime/realtime_utils.cpp
@@ -322,10 +324,11 @@ add_library(rl_master_jc01_kinematics STATIC
 target_include_directories(rl_master_jc01_kinematics PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
-  /usr/include/eigen3
 )
-target_link_libraries(rl_master_jc01_kinematics PRIVATE rl_master_arch_flags)
-target_link_libraries(rl_master_jc01_kinematics PRIVATE rl_master_low_memory_flags)
+target_link_libraries(rl_master_jc01_kinematics
+  PUBLIC Eigen3::Eigen
+  PRIVATE rl_master_arch_flags rl_master_low_memory_flags
+)
 
 add_library(rl_master_robot_kinematics STATIC
   kinematics/robot_kinematics_adapter.cpp
@@ -333,7 +336,6 @@ add_library(rl_master_robot_kinematics STATIC
 target_include_directories(rl_master_robot_kinematics PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
-  /usr/include/eigen3
 )
 target_link_libraries(rl_master_robot_kinematics
   PUBLIC
@@ -349,8 +351,7 @@ if(RL_MASTER_BUILD_TEST_TOOLS)
   )
   target_include_directories(test_kine PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
-    /usr/include/eigen3
-  )
+    )
   target_link_libraries(test_kine
     rl_master_jc01_kinematics
     rl_master_arch_flags
@@ -370,7 +371,6 @@ add_executable(RL_solver
 target_include_directories(RL_solver PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
-  /usr/include/eigen3
 )
 target_include_directories(RL_solver PRIVATE
   ${ONNXRUNTIME_INCLUDE_DIR}
@@ -537,5 +537,15 @@ install(EXPORT export_rl_master
 ament_export_include_directories(include)
 ament_export_dependencies(rclcpp std_msgs sensor_msgs geometry_msgs nav_msgs SharedMemory pinocchio)
 ament_export_targets(export_rl_master HAS_LIBRARY_TARGET)
+
+add_executable(iiwbc_parity_test
+  tools/iiwbc_parity_test.cpp
+)
+target_link_libraries(iiwbc_parity_test
+  rl_master_runtime
+)
+install(TARGETS iiwbc_parity_test
+  DESTINATION lib/${PROJECT_NAME}
+)
 
 ament_package()

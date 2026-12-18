@@ -105,16 +105,31 @@ std::vector<int> buildActionIndices(
     {
         throw std::runtime_error(section_name + ": action_dim must be > 0");
     }
-    if (cfg.action_dim > static_cast<int>(joint_count))
+    const bool is_iiwbc_tray = (cfg.policy_family == "iiwbc_tray");
+    if (is_iiwbc_tray)
     {
-        throw std::runtime_error(section_name + ": action_dim exceeds robot joint count");
+        if (cfg.action_dim != 33)
+        {
+            throw std::runtime_error(section_name + ": iiwbc_tray requires action_dim == 33");
+        }
+        if (cfg.action_joint_order.size() != joint_count)
+        {
+            throw std::runtime_error(section_name + ": iiwbc_tray requires action_joint_order to cover all robot joints");
+        }
     }
-    if (cfg.action_joint_order.size() != static_cast<size_t>(cfg.action_dim))
+    else
     {
-        throw std::runtime_error(section_name + ": action_joint_order length must equal action_dim");
+        if (cfg.action_dim > static_cast<int>(joint_count))
+        {
+            throw std::runtime_error(section_name + ": action_dim exceeds robot joint count");
+        }
+        if (cfg.action_joint_order.size() != static_cast<size_t>(cfg.action_dim))
+        {
+            throw std::runtime_error(section_name + ": action_joint_order length must equal action_dim");
+        }
     }
 
-    std::vector<int> out(static_cast<size_t>(cfg.action_dim), -1);
+    std::vector<int> out(cfg.action_joint_order.size(), -1);
     std::unordered_set<std::string> seen;
     seen.reserve(cfg.action_joint_order.size());
     for (size_t i = 0; i < cfg.action_joint_order.size(); ++i)

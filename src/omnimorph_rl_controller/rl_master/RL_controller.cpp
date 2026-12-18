@@ -2660,6 +2660,65 @@ bool RL_controller::applyPendingAutoModeSwitch(double phase_t)
     return true;
 }
 
+void RL_controller::ensureIIWbcEngineInitialized(const Sim2realCfg &cfg)
+{
+    if (cfg.policy_family != "iiwbc_tray")
+    {
+        return;
+    }
+    if (iiwbc_engine_ && iiwbc_engine_->isConfigured() && iiwbc_configured_urdf_path_ == cfg.pinocchio_urdf_path)
+    {
+        return;
+    }
+    iiwbc_engine_ = std::make_unique<rl_master::IIWbcInertialImpedance>();
+    iiwbc_engine_->configure(
+        cfg.pinocchio_urdf_path,
+        joint_order_,
+        robot ? robot->default_angle : std::vector<float>{},
+        std::max(1, cfg.solver_control_hz),
+        std::max(1, cfg.RL_control_f));
+    iiwbc_configured_urdf_path_ = cfg.pinocchio_urdf_path;
+}
+
+std::array<float, 3> RL_controller::extractIIWbcBaseLinVelBody(const Sim2realCfg &cfg) const
+{
+    if (!robot || robot->base_lin_vel.size() < 3)
+    {
+        return {0.0f, 0.0f, 0.0f};
+    }
+    if (!cfg.source_contract.base_velocity_estimator.enabled)
+    {
+        return {robot->base_lin_vel[0], robot->base_lin_vel[1], robot->base_lin_vel[2]};
+    }
+    const double qx = robot->base_quat.size() >= 4 ? static_cast<double>(robot->base_quat[0]) : 0.0;
+    const double qy = robot->base_quat.size() >= 4 ? static_cast<double>(robot->base_quat[1]) : 0.0;
+    const double qz = robot->base_quat.size() >= 4 ? static_cast<double>(robot->base_quat[2]) : 0.0;
+    const double qw = robot->base_quat.size() >= 4 ? static_cast<double>(robot->base_quat[3]) : 1.0;
+    const double norm = std::sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+    if (!std::isfinite(norm) || norm < 1.0e-8)
+    {
+        return {robot->base_lin_vel[0], robot->base_lin_vel[1], robot->base_lin_vel[2]};
+    }
+    const double x = qx / norm, y = qy / norm, z = qz / norm, w = qw / norm;
+    const double r00 = 1.0 - 2.0 * (y * y + z * z);
+    const double r01 = 2.0 * (x * y - w * z);
+    const double r02 = 2.0 * (x * z + w * y);
+    const double r10 = 2.0 * (x * y + w * z);
+    const double r11 = 1.0 - 2.0 * (x * x + z * z);
+    const double r12 = 2.0 * (y * z - w * x);
+    const double r20 = 2.0 * (x * z - w * y);
+    const double r21 = 2.0 * (y * z + w * x);
+    const double r22 = 1.0 - 2.0 * (x * x + y * y);
+    const double vx = static_cast<double>(robot->base_lin_vel[0]);
+    const double vy = static_cast<double>(robot->base_lin_vel[1]);
+    const double vz = static_cast<double>(robot->base_lin_vel[2]);
+    return {
+        static_cast<float>(r00 * vx + r10 * vy + r20 * vz),
+        static_cast<float>(r01 * vx + r11 * vy + r21 * vz),
+        static_cast<float>(r02 * vx + r12 * vy + r22 * vz),
+    };
+}
+
 ObservationFeatureContext RL_controller::buildObservationFeatureContext(const Sim2realCfg &cfg, double phase_t)
 {
     ObservationFeatureContext feature_context;
@@ -2682,6 +2741,12 @@ ObservationFeatureContext RL_controller::buildObservationFeatureContext(const Si
         feature_context.named_features.emplace(std::move(kv.first), std::move(kv.second));
     }
 
+    if (cfg.policy_family == "iiwbc_tray")
+    {
+        feature_context.named_features.emplace("iiwbc_base_lin_vel", iiwbc_base_lin_vel_);
+        feature_context.named_features.emplace("iiwbc_last_action", iiwbc_last_action_);
+        feature_context.named_features.emplace("iiwbc_tray_obs", iiwbc_tray_obs_);
+    }
     const bool enable_reference = cfg.enable_reference_motion && required_features.sourceAny();
     const bool use_file_source = enable_reference && source != "policy_outputs";
     const bool use_policy_source = enable_reference && source != "file";
@@ -3590,6 +3655,55 @@ rl_master::RobotCommandData RL_controller::step(
                 prefetchCurrentPolicyReferenceOutputs(
                     activePolicyCfg().advance_time_step_on_reference_prefetch);
             }
+            if (activePolicyCfg().policy_family == "iiwbc_tray")
+            {
+                const auto &iiwbc_cfg = activePolicyCfg();
+                ensureIIWbcEngineInitialized(iiwbc_cfg);
+                const std::array<float, 3> base_pos_w = {
+                    robot->base_pos_w.size() >= 3 ? robot->base_pos_w[0] : 0.0f,
+                    robot->base_pos_w.size() >= 3 ? robot->base_pos_w[1] : 0.0f,
+                    robot->base_pos_w.size() >= 3 ? robot->base_pos_w[2] : 0.0f};
+                const std::array<float, 4> base_quat_xyzw = {
+                    robot->base_quat.size() >= 4 ? robot->base_quat[0] : 0.0f,
+                    robot->base_quat.size() >= 4 ? robot->base_quat[1] : 0.0f,
+                    robot->base_quat.size() >= 4 ? robot->base_quat[2] : 0.0f,
+                    robot->base_quat.size() >= 4 ? robot->base_quat[3] : 1.0f};
+                const std::array<float, 3> base_lin_vel_b = extractIIWbcBaseLinVelBody(iiwbc_cfg);
+                const std::array<float, 3> base_ang_vel_b = {
+                    robot->base_ang_vel.size() >= 3 ? robot->base_ang_vel[0] : 0.0f,
+                    robot->base_ang_vel.size() >= 3 ? robot->base_ang_vel[1] : 0.0f,
+                    robot->base_ang_vel.size() >= 3 ? robot->base_ang_vel[2] : 0.0f};
+                if (entered_running || policy_context_restarted || !iiwbc_running_initialized_)
+                {
+                    action.assign(static_cast<size_t>(iiwbc_cfg.action_dim), 0.0f);
+                    iiwbc_engine_->reset(
+                        robot->joint_q,
+                        robot->joint_dq,
+                        base_pos_w,
+                        base_quat_xyzw,
+                        base_lin_vel_b,
+                        base_ang_vel_b);
+                    iiwbc_running_initialized_ = true;
+                }
+                iiwbc_last_action_ = action;
+                if (iiwbc_last_action_.size() != static_cast<size_t>(iiwbc_cfg.action_dim))
+                {
+                    iiwbc_last_action_.assign(static_cast<size_t>(iiwbc_cfg.action_dim), 0.0f);
+                }
+                iiwbc_engine_->updatePolicyTick(
+                    policy_period_s,
+                    robot->joint_q,
+                    robot->joint_dq,
+                    base_pos_w,
+                    base_quat_xyzw,
+                    base_lin_vel_b,
+                    base_ang_vel_b,
+                    cmd.vx,
+                    cmd.vy,
+                    cmd.dyaw,
+                    &iiwbc_base_lin_vel_,
+                    &iiwbc_tray_obs_);
+            }
             std::vector<float> current_obs = get_robot_observation(local_phase_t);
             const bool should_prefill_observation_history =
                 activePolicyCfg().prefill_observation_history_on_running_start &&
@@ -3615,6 +3729,10 @@ rl_master::RobotCommandData RL_controller::step(
                 // Official GMT inference consumes the previous 20 proprio frames,
                 // then appends the current frame for the next control step.
                 update_obs_deque(current_obs);
+            }
+            if (activePolicyCfg().policy_family == "iiwbc_tray" && iiwbc_engine_ && iiwbc_engine_->isConfigured())
+            {
+                iiwbc_engine_->processUpperActions(policy_action);
             }
             robot->joint_target_q = get_joint_target_q(policy_action);
             robot->joint_target_tau = get_joint_target_torque(robot->joint_target_q);
@@ -3674,6 +3792,7 @@ rl_master::RobotCommandData RL_controller::step(
         }
         robot->joint_target_tau = get_joint_target_torque(robot->joint_target_q);
         // Non-policy command stream (for lifecycle actions like zeroing).
+        iiwbc_running_initialized_ = false;
         robot->open_rl = rl_master::kOpenRlCommandStream;
         prefetched_policy_extra_outputs_.clear();
         latest_policy_extra_outputs_.clear();
@@ -3682,6 +3801,7 @@ rl_master::RobotCommandData RL_controller::step(
     {
         robot->joint_target_q = robot->joint_q;
         robot->joint_target_tau.assign(robot->joint_q.size(), 0.0f);
+        iiwbc_running_initialized_ = false;
         robot->open_rl = rl_master::kOpenRlDisabled;
         prefetched_policy_extra_outputs_.clear();
         latest_policy_extra_outputs_.clear();
@@ -4085,6 +4205,45 @@ std::vector<float> RL_controller::get_joint_target_torque(const std::vector<floa
             tau = std::clamp(tau, -limit, limit);
         }
         target_tau[joint_idx] = tau;
+    }
+
+    if (active_cfg.policy_family == "iiwbc_tray" &&
+        iiwbc_running_initialized_ &&
+        iiwbc_engine_ &&
+        iiwbc_engine_->isConfigured())
+    {
+        const double sub_dt = 1.0 / static_cast<double>(std::max(1, active_cfg.solver_control_hz));
+        const std::array<float, 3> base_pos_w = {
+            robot->base_pos_w.size() >= 3 ? robot->base_pos_w[0] : 0.0f,
+            robot->base_pos_w.size() >= 3 ? robot->base_pos_w[1] : 0.0f,
+            robot->base_pos_w.size() >= 3 ? robot->base_pos_w[2] : 0.0f};
+        const std::array<float, 4> base_quat_xyzw = {
+            robot->base_quat.size() >= 4 ? robot->base_quat[0] : 0.0f,
+            robot->base_quat.size() >= 4 ? robot->base_quat[1] : 0.0f,
+            robot->base_quat.size() >= 4 ? robot->base_quat[2] : 0.0f,
+            robot->base_quat.size() >= 4 ? robot->base_quat[3] : 1.0f};
+        const std::array<float, 3> base_lin_vel_b = extractIIWbcBaseLinVelBody(active_cfg);
+        const std::array<float, 3> base_ang_vel_b = {
+            robot->base_ang_vel.size() >= 3 ? robot->base_ang_vel[0] : 0.0f,
+            robot->base_ang_vel.size() >= 3 ? robot->base_ang_vel[1] : 0.0f,
+            robot->base_ang_vel.size() >= 3 ? robot->base_ang_vel[2] : 0.0f};
+        const auto arm_tau = iiwbc_engine_->computeSubstepTorques(
+            sub_dt,
+            robot->joint_q,
+            robot->joint_dq,
+            base_pos_w,
+            base_quat_xyzw,
+            base_lin_vel_b,
+            base_ang_vel_b);
+        const auto &arm_indices = iiwbc_engine_->armGlobalIndices();
+        for (size_t k = 0; k < rl_master::IIWbcInertialImpedance::kArmJointCount; ++k)
+        {
+            const int gi = arm_indices[k];
+            if (gi >= 0 && static_cast<size_t>(gi) < target_tau.size())
+            {
+                target_tau[static_cast<size_t>(gi)] = arm_tau[k];
+            }
+        }
     }
 
     joint_target_torque = target_tau;

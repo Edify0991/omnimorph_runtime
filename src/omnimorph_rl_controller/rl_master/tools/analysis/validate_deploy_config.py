@@ -1515,6 +1515,7 @@ def check_joint_order(
     obs_order_raw: List[str],
     issues: IssueCollector,
     context: str,
+    policy_family: str = "",
 ) -> None:
     if action_dim <= 0:
         issues.error(context, "action_dim must be > 0")
@@ -1524,7 +1525,10 @@ def check_joint_order(
     if not action_order:
         issues.error(context, "action_joint_order must not be empty")
     if action_order:
-        if len(action_order) != action_dim:
+        if normalize_token(policy_family) == "iiwbc_tray":
+            if action_dim != 33 or len(action_order) != motor_n:
+                issues.error(context, "iiwbc_tray requires action_dim == 33 and len(action_joint_order) == motor_N")
+        elif len(action_order) != action_dim:
             issues.error(context, "action_joint_order length must equal action_dim")
         if len(set(action_order)) != len(action_order):
             issues.error(context, "action_joint_order contains duplicates")
@@ -2852,6 +2856,7 @@ def validate_profile(
         obs_order,
         issues,
         context,
+        policy_family=policy_family,
     )
     check_target_q_velocity_envelope(section_cfg, action_order, issues, context)
     kps_map = normalize_named_action_joint_value_map(

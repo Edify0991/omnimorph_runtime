@@ -1797,7 +1797,14 @@ public:
             {
                 throw std::runtime_error("action_joint_order must not be empty");
             }
-            if (action_joint_order.size() != static_cast<size_t>(action_dim))
+            if (policy_family == "iiwbc_tray")
+            {
+                if (action_dim != 33 || action_joint_order.size() != static_cast<size_t>(motor_N))
+                {
+                    throw std::runtime_error("iiwbc_tray requires action_dim == 33 and action_joint_order length == motor_N");
+                }
+            }
+            else if (action_joint_order.size() != static_cast<size_t>(action_dim))
             {
                 throw std::runtime_error("action_joint_order length must equal action_dim");
             }

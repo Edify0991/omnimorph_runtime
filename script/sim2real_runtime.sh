@@ -84,7 +84,9 @@ fi
 log_info "RL config: ${RL_CFG_PATH_OVERRIDE}"
 
 RMW_DEFAULT="rmw_fastrtps_cpp"
-if [[ "$(basename "${RL_CFG_PATH_OVERRIDE}")" == "rl_cfg_unitree_g1.yaml" ]]; then
+if [[ "$(basename "${RL_CFG_PATH_OVERRIDE}")" == "rl_cfg_unitree_g1.yaml" ||
+      "$(basename "${RL_CFG_PATH_OVERRIDE}")" == "rl_cfg_unitree_g1_iiwbc_tray.yaml" ||
+      "$(basename "${RL_CFG_PATH_OVERRIDE}")" == "rl_cfg_unitree_g1_iiwbc_tray_real.yaml" ]]; then
   UNITREE_TRANSPORT="$(detect_unitree_transport_from_config "${RL_CFG_PATH_OVERRIDE}" || true)"
   if is_unitree_ros2_transport "${UNITREE_TRANSPORT}"; then
     RMW_DEFAULT="rmw_cyclonedds_cpp"
